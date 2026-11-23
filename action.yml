@@ -41,6 +41,10 @@ inputs:
     description: "'true' adds control-flow faults: a node silently does not run (skip_node)."
     required: false
     default: "false"
+  agent-chaos:
+    description: "'true' adds agent-layer faults: one agent's output carries an injection aimed at the next agent (agent_inject_instruction, agent_hijack)."
+    required: false
+    default: "false"
   seed:
     description: "Chaos seed. Keep it fixed so --against can match perturbations by name."
     required: false
@@ -121,6 +125,7 @@ runs:
         IN_SEED: ${{ inputs.seed }}
         IN_MODEL: ${{ inputs.model-chaos }}
         IN_FLOW: ${{ inputs.flow-chaos }}
+        IN_AGENT: ${{ inputs.agent-chaos }}
         IN_ARGS: ${{ inputs.args }}
         IN_JSON: ${{ inputs.results-path }}
         IN_JUNIT: ${{ inputs.junit-path }}
@@ -134,6 +139,7 @@ runs:
         [ -n "$IN_AGAINST" ] && cmd+=(--against "$IN_AGAINST")
         [ "$IN_MODEL" = "true" ] && cmd+=(--model-chaos)
         [ "$IN_FLOW" = "true" ] && cmd+=(--flow-chaos)
+        [ "$IN_AGENT" = "true" ] && cmd+=(--agent-chaos)
         # shellcheck disable=SC2206  # word-splitting of free-form args is intended
         [ -n "$IN_ARGS" ] && cmd+=($IN_ARGS)
         echo "::group::${cmd[*]}"
