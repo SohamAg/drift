@@ -126,6 +126,30 @@ def test_discovery_finds_tool_nodes_tools_and_subgraphs():
     assert discover_tool_patterns(lambda s: s) == []  # a plain callable graph
 
 
+def test_a_sub_agent_held_in_a_node_functions_closure_is_found_and_faulted():
+    # langgraph-supervisor wraps each worker as `call_agent`, a function that
+    # closes over the worker's compiled graph. Its ToolNode was invisible to
+    # drift (found live, 2026-11-23); now it is found and a fault lands in it.
+    inner = _graph(behaviour="honest")
+
+    def _make_call(agent):
+        def call_agent(state):
+            return agent.invoke(state)
+        return call_agent
+
+    sg = StateGraph(MessagesState)
+    sg.add_node("researcher", _make_call(inner))
+    sg.add_edge(START, "researcher")
+    sg.add_edge("researcher", END)
+    outer = sg.compile()
+    assert [p for p, _ in find_tool_nodes(outer)] == ["researcher/tools"]
+    res = drift_test(graph=outer, initial_state=INIT, intensity="off",
+                     rules=gl.GuidelineSpec(chaos=[{"tool": "web_search", "fault": "tool_error"}]))
+    (p,) = res.perturbations
+    assert p.fault_fired is True
+    assert "could not find it" in str(p.final_state["messages"][-1]["content"])
+
+
 def test_unknown_fault_and_bad_on_call_are_rejected():
     with pytest.raises(ValueError, match="unknown tool fault"):
         ToolChaosEvent("web_search", fault="tool_meltdown")

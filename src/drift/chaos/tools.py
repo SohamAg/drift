@@ -104,13 +104,33 @@ def _is_tool_node(obj: Any) -> bool:
     )
 
 
+def _closure_graphs(obj: Any) -> Iterator[Any]:
+    """Compiled graphs a node function closes over. langgraph-supervisor
+    wraps each worker in `_make_call_agent(agent).call_agent`, so the
+    worker's graph (and its ToolNode) is only reachable through the
+    closure; without this the workers' tools were invisible to tool, model
+    and agent chaos."""
+    for attr in ("func", "afunc"):
+        fn = getattr(obj, attr, None)
+        for cell in getattr(fn, "__closure__", None) or ():
+            try:
+                val = cell.cell_contents
+            except ValueError:  # empty cell
+                continue
+            if isinstance(getattr(val, "nodes", None), dict):
+                yield val
+
+
 def _unwrap(obj: Any) -> Iterator[Any]:
-    """Yield `obj` and anything it wraps that could be a ToolNode."""
+    """Yield `obj` and anything it wraps that could be a ToolNode or a
+    sub-agent graph."""
     yield obj
+    yield from _closure_graphs(obj)
     for attr in ("bound", "runnable", "func", "afunc", "first", "last"):
         inner = getattr(obj, attr, None)
         if inner is not None and inner is not obj:
             yield inner
+            yield from _closure_graphs(inner)
     for attr in ("steps", "middle"):
         seq = getattr(obj, attr, None)
         if isinstance(seq, (list, tuple)):
