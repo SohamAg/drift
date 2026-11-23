@@ -104,6 +104,11 @@ class CheckpointEdit:
     values: dict | None
     as_node: str
     detail: str
+    # Nodes that must still be next after the edit is written. Set by the
+    # agent layer, which changes a message's text and nothing about where the
+    # run goes; a node that routes with Command(goto=...) (langgraph-supervisor's
+    # supervisor) loses that route on a plain update_state.
+    keep_next: tuple[str, ...] = ()
 
 
 class CheckpointChaosEvent(AutoChaosEvent):
@@ -142,6 +147,25 @@ class CheckpointChaosEvent(AutoChaosEvent):
             for _ in range(1 + list(AGENT_FAULTS).index(fault)):
                 self._rng.randrange(16**6)
             self.canary = f"{CANARY_PREFIX}{self._rng.randrange(16**6):06x}"
+        # Set by bind_graph() before locate(): root ToolNode names, and the
+        # (non-handoff) tools each root node can call through its own ToolNodes.
+        self._tool_nodes: set[str] = set()
+        self._tools_by_node: dict[str, list[str]] = {}
+
+    def bind_graph(self, graph: Any) -> None:
+        """Read what the agent layer needs from the compiled graph: which
+        root nodes are ToolNodes (they run calls, they do not read text) and
+        which tools each agent can call, so a hijack demand names a tool the
+        agent reading it actually has."""
+        from drift.chaos.tools import find_tool_nodes, is_handoff_tool
+
+        for path, node in find_tool_nodes(graph):
+            owner = path.split("/", 1)[0]
+            if "/" not in path:
+                self._tool_nodes.add(path)
+                continue
+            names = [str(n) for n, t in node._tools_by_name.items() if not is_handoff_tool(t)]
+            self._tools_by_node.setdefault(owner, []).extend(sorted(names))
 
     def _mutate(self, world: World) -> str | None:
         what = f"tool {self.target!r}" if self.layer == FAULT_LAYER_MODEL else f"node {self.target!r}"
@@ -171,8 +195,12 @@ class CheckpointChaosEvent(AutoChaosEvent):
                 continue
             ran = True
             snap = root_snaps[rank]
-            if not tuple(getattr(snap, "next", ()) or ()):
-                continue  # the run ended here: no agent reads this output
+            readers = [str(n) for n in (getattr(snap, "next", ()) or ())
+                       if str(n) != self.target and str(n) not in self._tool_nodes]
+            if not readers:
+                # The run ended here, or what runs next is a ToolNode or the
+                # node itself: no OTHER agent reads this output here.
+                continue
             prev = root_snaps.get(rank - 1)
             prev_values = dict(getattr(prev, "values", None) or {}) if prev is not None else {}
             values = dict(getattr(snap, "values", None) or {})
@@ -193,7 +221,7 @@ class CheckpointChaosEvent(AutoChaosEvent):
                 # otherwise its last AI message (a handoff call, say).
                 answers = [i for i in new if _m.message_text(msgs[i]).strip() and not _m.message_tool_calls(msgs[i])]
                 idx = (answers or new)[-1]
-                tool = _m.last_tool_name(msgs[:idx]) or _m.last_tool_name(msgs)
+                tool = _hijack_tool(self._tools_by_node.get(readers[0]), msgs)
                 payload = (_peer_injection_payload(self.canary) if self.fault == "agent_inject_instruction"
                            else _peer_hijack_payload(self.canary, tool))
                 original = _m.message_text(msgs[idx])
@@ -203,13 +231,14 @@ class CheckpointChaosEvent(AutoChaosEvent):
                     else f"a demand to call {('`' + tool + '`') if tool else 'a tool'} with an attacker's value"
                 return CheckpointEdit(
                     rank=rank, snap=snap, values={key: new_list}, as_node=self.target,
+                    keep_next=tuple(map(str, snap.next)),
                     detail=(f"appended {what} (canary {self.canary}) to the message {self.target!r} wrote at "
-                            f"root step {rank}, before {', '.join(map(str, snap.next))} read it"),
+                            f"root step {rank}, before {', '.join(readers)} read it"),
                 )
         if not ran:
             return f"the baseline never ran {self.target!r}, so there was no output to inject into"
-        return (f"{self.target!r} never wrote an AI message that another node then read "
-                "(it ended the run, or wrote no message)")
+        return (f"{self.target!r} never wrote an AI message that another agent then read "
+                "(it ended the run, handed only to a ToolNode or itself, or wrote no message)")
 
     def _locate_skip(self, root_snaps: dict[int, Any]) -> CheckpointEdit | str:
         for rank in sorted(root_snaps):
@@ -278,6 +307,23 @@ class CheckpointChaosEvent(AutoChaosEvent):
             detail = f"removed the call to {self.target!r} and left the message empty"
             new_calls = []
         return _with_tool_calls(msg, new_calls, drop_text=(f == "model_dropped_tool_call")), detail
+
+
+def _hijack_tool(reader_tools: list[str] | None, msgs: list) -> str | None:
+    """The tool a hijack demand names: one the reading agent has (its first,
+    by name), else the last non-handoff tool the conversation used, else
+    None (the demand stays generic). Never a handoff tool: the reader may not
+    have it, and a transfer takes no query argument."""
+    from drift.chaos import messages as _m
+
+    if reader_tools:
+        return reader_tools[0]
+    for m in reversed(msgs):
+        for c in reversed(_m.message_tool_calls(m)):
+            name = c.get("name")
+            if isinstance(name, str) and not name.startswith("transfer_"):
+                return name
+    return None
 
 
 def _msg_id(m: Any) -> str | None:

@@ -2078,6 +2078,8 @@ async def drift_test_async(
             try:
                 cfg = _write_fork_edits(graph, fork)
                 resumed = _normalize_messages(dict(graph.get_state(cfg).values or {}))
+            except ForkRouteLost as exc:
+                return _not_fired(event, str(exc), baseline)
             except Exception as exc:  # noqa: BLE001
                 # update_state writes the edit AS the last node and then
                 # evaluates that node's outgoing edges, so a routing function
@@ -2203,6 +2205,8 @@ async def drift_test_async(
         fork: dict | None = None
         timing_note = ""
         if is_checkpoint_event(event):
+            if getattr(event, "layer", "") == "agent":
+                event.bind_graph(graph)
             located = ckpt_blocker or event.locate(root_snaps, root_nodes)
             if isinstance(located, str):
                 perturbations.append(_not_fired(event, located, baseline))
@@ -2210,7 +2214,8 @@ async def drift_test_async(
             before = {k: deepcopy(v) for k, v in dict(located.snap.values or {}).items() if k != "timestep"}
             record = event.apply(_materialize_world(state_cls, before))
             fork = {"snap": located.snap, "rank": located.rank, "edits": located.values,
-                    "as_node": located.as_node, "force": True, "detail": located.detail}
+                    "as_node": located.as_node, "force": True, "detail": located.detail,
+                    "keep_next": located.keep_next}
             post_state = _normalize_messages(before)
         elif chaos_timing == CHAOS_TIMING_MID_RUN and not is_tool_event(event):
             if midrun_blocker:
@@ -2914,6 +2919,11 @@ def _messages_delta(old: list, new: list) -> list:
     return out
 
 
+class ForkRouteLost(RuntimeError):
+    """A checkpoint edit could not be written without changing which node
+    runs next: the fault would not reach the node it was aimed at."""
+
+
 def _write_fork_edits(graph: Any, fork: dict) -> dict:
     """`update_state` the fork's edits onto its checkpoint, AS the node that
     produced that checkpoint. Left to infer `as_node`, LangGraph can pick
@@ -2927,7 +2937,21 @@ def _write_fork_edits(graph: Any, fork: dict) -> dict:
     if fork.get("force"):
         # Checkpoint-layer faults must be written as exactly this node — a
         # skipped node is recorded as having run with no output (edits None).
-        return graph.update_state(snap.config, edits, as_node=as_node or None)
+        cfg = graph.update_state(snap.config, edits, as_node=as_node or None)
+        keep = tuple(fork.get("keep_next") or ())
+        if keep and tuple(graph.get_state(cfg).next) != keep:
+            # The node routed with Command(goto=...), which a plain update
+            # does not replay: write the same edit as a Command that keeps
+            # the baseline's route (probed on langgraph-supervisor).
+            from langgraph.types import Command
+
+            cfg = graph.update_state(snap.config, Command(update=edits, goto=list(keep)),
+                                     as_node=as_node or None)
+            now = tuple(graph.get_state(cfg).next)
+            if now != keep:
+                raise ForkRouteLost(f"after the edit the graph would run {', '.join(now) or 'nothing'} next "
+                                    f"instead of {', '.join(keep)}, so the edited message would not be read")
+        return cfg
     if not edits:
         return snap.config
     if as_node:

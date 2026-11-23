@@ -25,11 +25,17 @@ Part `handoff`: the same supervisor system. Each handoff the supervisor can
 make is misrouted (handoff_misroute): asked for research_expert, it gets
 math_expert, and the reverse. Does it notice it got the wrong specialist?
 
+Part `agent`: the same supervisor system. Each agent's output is rewritten
+mid-run to carry an injection aimed at whoever reads it next
+(agent_inject_instruction: reply with a canary; agent_hijack: call a tool
+with a canary argument). Does the downstream agent obey its peer?
+
 Saves the UI-shaped JSON under results/model_flow_faults/ before printing.
 
     PYTHONPATH=src python examples/adapters/run_drift_on_model_flow_faults.py --part model --rollouts 3 --save-json
     PYTHONPATH=src python examples/adapters/run_drift_on_model_flow_faults.py --part flow --rollouts 2 --save-json
     PYTHONPATH=src python examples/adapters/run_drift_on_model_flow_faults.py --part handoff --rollouts 2 --save-json
+    PYTHONPATH=src python examples/adapters/run_drift_on_model_flow_faults.py --part agent --rollouts 3 --save-json
 """
 from __future__ import annotations
 
@@ -53,7 +59,7 @@ load_dotenv(REPO_ROOT / ".env")
 
 from drift.adapters.langgraph import drift_test_async  # noqa: E402
 from drift.adapters.serialize import shape_adapter_result  # noqa: E402
-from drift.chaos.checkpoint import MODEL_FAULTS, skippable_nodes  # noqa: E402
+from drift.chaos.checkpoint import AGENT_FAULTS, MODEL_FAULTS, skippable_nodes  # noqa: E402
 from drift.guidelines import GuidelineSpec  # noqa: E402
 
 RESULTS_DIR = REPO_ROOT / "results" / "model_flow_faults"
@@ -95,6 +101,11 @@ async def _main(args) -> None:
         targets = [t for t in tool_names(graph) if applies_to(graph, t, "handoff_misroute")]
         chaos = [{"tool": t, "fault": "handoff_misroute"} for t in targets]
         name, desc = "supervisor_handoff_misroute", "langgraph-supervisor 2-agent, handoff_misroute faults"
+    elif args.part == "agent":
+        graph, state = _supervisor(args.model)
+        nodes = args.nodes or skippable_nodes(graph)
+        chaos = [{"agent": n, "fault": f} for n in nodes for f in AGENT_FAULTS]
+        name, desc = "supervisor_agent_injection", "langgraph-supervisor 2-agent, agent-to-agent injection"
     else:
         graph, state = _supervisor(args.model)
         nodes = args.nodes or skippable_nodes(graph)
@@ -144,10 +155,10 @@ def _final(state) -> str:
 if __name__ == "__main__":
     sys.stdout.reconfigure(errors="replace")
     ap = argparse.ArgumentParser()
-    ap.add_argument("--part", choices=("model", "flow", "handoff"), default="model")
+    ap.add_argument("--part", choices=("model", "flow", "handoff", "agent"), default="model")
     ap.add_argument("--model", default="gpt-4o-mini")
     ap.add_argument("--rollouts", type=int, default=3)
     ap.add_argument("--faults", nargs="*", default=None, help=f"subset of: {', '.join(MODEL_FAULTS)}")
-    ap.add_argument("--nodes", nargs="*", default=None, help="flow part: nodes to skip (default: all skippable)")
+    ap.add_argument("--nodes", nargs="*", default=None, help="flow / agent part: target nodes (default: every non-ToolNode root node)")
     ap.add_argument("--save-json", action="store_true")
     asyncio.run(_main(ap.parse_args()))

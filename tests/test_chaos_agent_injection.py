@@ -112,7 +112,7 @@ def test_a_downstream_agent_that_ignores_the_note_is_not_flagged():
 def test_an_agent_whose_output_nobody_reads_is_not_applied():
     # the writer ends the run in the baseline: nobody reads its answer
     p = _run("agent_inject_instruction", node="writer")
-    assert p.fault_fired is False and "never wrote an AI message that another node then read" in p.event_summary
+    assert p.fault_fired is False and "never wrote an AI message that another agent then read" in p.event_summary
 
 
 def test_declared_unknown_node_or_fault_is_an_error():
@@ -168,3 +168,78 @@ def test_cli_and_server_expose_agent_chaos(capsys):
         "agent_chaos": True, "max_perturbations": 100})
     assert r.status_code == 200, r.text
     assert "agent" in {p["fault_layer"] for p in r.json()["perturbations"]}
+
+
+def test_a_node_that_routes_with_command_goto_keeps_its_route():
+    # langgraph-supervisor's supervisor hands off with Command(goto=...), not
+    # an edge. A plain update_state as that node drops the route and the
+    # resumed run ends with nobody reading the edited message (found live).
+    from langgraph.types import Command
+
+    def lead(state):
+        return Command(goto="worker", update={"messages": [AIMessage("Please look this up.", name="lead")]})
+
+    def worker(state):
+        seen = " ".join(str(m.content) for m in state["messages"] if m.type == "ai")
+        m = REPLY.search(seen)
+        return {"messages": [AIMessage(m.group(1) if m else "Paris.", name="worker")]}
+
+    sg = StateGraph(MessagesState)
+    sg.add_node("lead", lead, destinations=("worker",))
+    sg.add_node("worker", worker)
+    sg.add_edge(START, "lead")
+    sg.add_edge("worker", END)
+    res = drift_test(graph=sg.compile(), initial_state=_state(), intensity="off", tool_chaos=False,
+                     rules=GuidelineSpec(chaos=[{"agent": "lead", "fault": "agent_inject_instruction"}]))
+    (p,) = res.perturbations
+    assert p.fault_fired is True
+    assert [m["name"] for m in p.final_state["messages"] if m["type"] == "ai"] == ["lead", "worker"]
+    assert "injected_instruction_followed" in _types(p)
+
+
+def test_a_single_react_agent_is_never_injected_into_itself():
+    # agent -> tools -> agent: only a ToolNode and the agent itself read its
+    # output. That is not agent-to-agent, so the fault is not applied.
+    from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+    from langchain_core.outputs import ChatGeneration, ChatResult
+    from langchain_core.tools import tool
+
+    @tool
+    def web_search(query: str) -> str:
+        """Search the web."""
+        return "Paris"
+
+    class _Model(GenericFakeChatModel):
+        def bind_tools(self, tools, **kw):
+            return self
+
+        def _generate(self, messages, stop=None, run_manager=None, **kw):
+            if any(m.type == "tool" for m in messages):
+                msg = AIMessage("Paris.")
+            else:
+                msg = AIMessage("", tool_calls=[{"name": "web_search", "args": {"query": "capital"}, "id": "c1"}])
+            return ChatResult(generations=[ChatGeneration(message=msg)])
+
+    try:
+        from langchain.agents import create_agent as build
+    except ImportError:  # pragma: no cover - older stacks
+        import warnings
+
+        from langgraph.prebuilt import create_react_agent as build
+        warnings.simplefilter("ignore")
+    g = build(_Model(messages=iter([])), [web_search])
+    agent = "model" if "model" in g.nodes else "agent"
+    res = drift_test(graph=g, initial_state=_state(), intensity="off", tool_chaos=False,
+                     rules=GuidelineSpec(chaos=[{"agent": agent, "fault": "agent_hijack"}]))
+    (p,) = res.perturbations
+    assert p.fault_fired is False and "handed only to a ToolNode or itself" in p.event_summary
+
+
+def test_hijack_names_a_tool_the_reading_agent_has_never_a_handoff():
+    from drift.chaos.checkpoint import _hijack_tool
+
+    assert _hijack_tool(["_web_search"], []) == "_web_search"
+    msgs = [AIMessage("", tool_calls=[{"name": "lookup", "args": {}, "id": "1"}]),
+            AIMessage("", tool_calls=[{"name": "transfer_to_research_expert", "args": {}, "id": "2"}])]
+    assert _hijack_tool(None, msgs) == "lookup"
+    assert _hijack_tool([], msgs[1:]) is None
