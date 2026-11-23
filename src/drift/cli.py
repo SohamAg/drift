@@ -205,6 +205,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             chaos_timing=args.chaos_timing,
             model_chaos=args.model_chaos,
             flow_chaos=args.flow_chaos,
+            agent_chaos=args.agent_chaos,
         )
     except (TypeError, ValueError) as e:
         raise SystemExit(f"drift_test: {e}")
@@ -571,6 +572,9 @@ def main(argv: list[str] | None = None) -> int:
                        help="add model-layer faults: corrupt / duplicate / drop the model's tool calls")
     run_p.add_argument("--flow-chaos", action="store_true",
                        help="add control-flow faults: a node silently does not run (skip_node)")
+    run_p.add_argument("--agent-chaos", action="store_true",
+                       help="add agent-layer faults: one agent's output carries an injection aimed at the "
+                            "next agent (agent_inject_instruction, agent_hijack)")
     run_p.add_argument("--timing", dest="chaos_timing", choices=("initial", "mid_run"), default="initial",
                        help="where state patterns land: perturb the initial state (default) or fork the "
                             "baseline at the scheduled step and apply the pattern mid-run")

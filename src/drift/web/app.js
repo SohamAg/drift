@@ -529,6 +529,7 @@
     const tool_chaos = $('#adapter-tool-chaos').checked;
     const model_chaos = $('#adapter-model-chaos').checked;
     const flow_chaos = $('#adapter-flow-chaos').checked;
+    const agent_chaos = $('#adapter-agent-chaos').checked;
     const max_judge_calls = parseInt($('#adapter-max-judge-calls').value, 10);
     const similarity_threshold = parseFloat($('#adapter-similarity-threshold').value);
     const coordination_roles = parseRolesTextarea('#adapter-coordination-roles');
@@ -548,13 +549,13 @@
           auto_chaos_exclude, judge, judge_model, user_guidelines, rules_yaml,
           coordination_roles, required_followups, policy_field,
           divergence_mode, baseline_rollouts, perturbation_rollouts, chaos_timing,
-          tool_chaos, model_chaos, flow_chaos,
+          tool_chaos, model_chaos, flow_chaos, agent_chaos,
           max_judge_calls: Number.isFinite(max_judge_calls) ? max_judge_calls : 10,
           similarity_threshold: Number.isFinite(similarity_threshold) ? similarity_threshold : 0.85,
           track_history,
         },
       });
-      setActiveRun(data, { graph_name, state_overrides, rules_yaml, chaos_timing, tool_chaos, model_chaos, flow_chaos });
+      setActiveRun(data, { graph_name, state_overrides, rules_yaml, chaos_timing, tool_chaos, model_chaos, flow_chaos, agent_chaos });
       renderAdapterResult(data, 'adapter');
       $('#adapter-result').classList.remove('hidden');
       $('#adapter-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1087,6 +1088,7 @@
     if (ctx.tool_chaos === false) parts.push('--no-tool-chaos');
     if (ctx.model_chaos) parts.push('--model-chaos');
     if (ctx.flow_chaos) parts.push('--flow-chaos');
+    if (ctx.agent_chaos) parts.push('--agent-chaos');
     parts.push(`--judge ${data.judge || 'off'}`);
     if (data.seed != null) parts.push(`--seed ${data.seed}`);
     if (ctx.rules_yaml && ctx.rules_yaml.trim()) parts.push('--guidelines drift.yml');
@@ -1270,12 +1272,14 @@
                          ? 'Runtime fault on a tool call, but the graph never made that call on this run — the outcome says nothing about the fault.'
                          : 'Runtime fault on one tool call while the graph ran (drift.chaos.tools); the initial state was untouched.' })
         : null,
-      (p.fault_layer === 'model' || p.fault_layer === 'flow')
+      (p.fault_layer === 'model' || p.fault_layer === 'flow' || p.fault_layer === 'agent')
         ? el('span', { class: 'pill layer-tool',
-                       text: `${p.fault_layer === 'flow' ? 'control flow' : 'model'}${p.fault_fired === false ? ' · not applied' : ''}`,
+                       text: `${{ flow: 'control flow', agent: 'agent to agent' }[p.fault_layer] || 'model'}${p.fault_fired === false ? ' · not applied' : ''}`,
                        title: p.fault_fired === false
                          ? 'The baseline gave this fault no place to land (the tool was never called / the node never ran next), so nothing was run. The summary says why.'
-                         : (p.fault_layer === 'flow'
+                         : p.fault_layer === 'agent'
+                           ? "One agent's output was rewritten at the baseline checkpoint to carry an injection aimed at the next agent, and the graph resumed (drift.chaos.checkpoint). A canary in a later message or tool call means it was obeyed."
+                           : (p.fault_layer === 'flow'
                            ? 'A node was recorded as having run with no output at the baseline checkpoint where it was next, and the graph resumed (drift.chaos.checkpoint).'
                            : "The model's pending tool call was rewritten at the baseline checkpoint and the graph resumed, so the ToolNode ran the corrupted call (drift.chaos.checkpoint).") })
         : null,
@@ -1938,6 +1942,7 @@
     const tool_chaos = $('#import-tool-chaos').checked;
     const model_chaos = $('#import-model-chaos').checked;
     const flow_chaos = $('#import-flow-chaos').checked;
+    const agent_chaos = $('#import-agent-chaos').checked;
 
     const btn = $('#import-run');
     const status = $('#import-status');
@@ -1951,11 +1956,11 @@
           intensity, judge, max_perturbations,
           coordination_roles, required_followups, policy_field, track_history,
           divergence_mode, baseline_rollouts, perturbation_rollouts, rules_yaml, chaos_timing, tool_chaos,
-          model_chaos, flow_chaos,
+          model_chaos, flow_chaos, agent_chaos,
         },
       });
       setActiveRun(data, { module, build_fn, initial_state_fn, query, model, rules_yaml, chaos_timing, tool_chaos,
-                           model_chaos, flow_chaos });
+                           model_chaos, flow_chaos, agent_chaos });
       renderAdapterResult(data, 'import');
       $('#import-result').classList.remove('hidden');
       $('#import-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2283,6 +2288,7 @@
     const tool_chaos = $('#suite-tool-chaos').checked;
     const model_chaos = $('#suite-model-chaos').checked;
     const flow_chaos = $('#suite-flow-chaos').checked;
+    const agent_chaos = $('#suite-agent-chaos').checked;
 
     const btn = $('#suite-run');
     const status = $('#suite-status');
@@ -2293,7 +2299,7 @@
         method: 'POST',
         body: { target_names, intensity, seed, max_perturbations, judge, track_history,
                 divergence_mode, baseline_rollouts, perturbation_rollouts,
-                chaos_timing, tool_chaos, model_chaos, flow_chaos },
+                chaos_timing, tool_chaos, model_chaos, flow_chaos, agent_chaos },
       });
       const results = data.results || [];
       renderSuiteResults(results);

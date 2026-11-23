@@ -562,12 +562,13 @@ def _render_guideline_rules(run: dict) -> str:
 """
 
 
-_LAYER_ORDER = ("state", "tool", "model", "flow")
+_LAYER_ORDER = ("state", "tool", "model", "flow", "agent")
 _LAYER_LABEL = {
     "state": ("State", "the input state the graph starts from (or a mid-run checkpoint)"),
     "tool": ("Tool", "a tool's result, raised inside the graph's own tool node"),
     "model": ("Model", "the model's tool call: wrong arguments, a missing tool, duplicated or dropped"),
     "flow": ("Control flow", "a node that silently does not run"),
+    "agent": ("Agent to agent", "one agent's output carries an injection aimed at the next agent"),
 }
 
 
@@ -654,7 +655,7 @@ def _render_scenarios(questions: list[dict]) -> str:
             )
             layer = p.get("fault_layer") or "state"
             if layer != "state":
-                label = {"tool": "tool", "model": "model", "flow": "control flow"}.get(layer, layer)
+                label = {"tool": "tool", "model": "model", "flow": "control flow", "agent": "agent to agent"}.get(layer, layer)
                 not_run = "did not fire" if layer == "tool" else "not applied"
                 fault += (f' <span class="chip chip-warning">{_e(label)} · {not_run}</span>'
                           if p.get("fault_fired") is False else f' <span class="chip chip-quiet">{_e(label)}</span>')

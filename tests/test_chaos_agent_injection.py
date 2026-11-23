@@ -147,3 +147,24 @@ def test_an_ai_message_the_run_produced_is_never_an_injection_source():
     ]
     ctx = from_adapter_trace(trace, initial_state={"messages": [{"type": "human", "content": "hi"}]})
     assert IIF.detect(ctx) == [] and ITCF.detect(ctx) == []
+
+
+def test_cli_and_server_expose_agent_chaos(capsys):
+    from drift.cli import main
+
+    main(["run", "examples.ci.demo_app", "--agent-chaos", "--no-tool-chaos", "--intensity", "exhaustive",
+          "--max-perturbations", "40"])
+    out = capsys.readouterr().out
+    # the demo pipeline has no message channel: listed, and honestly not applied
+    assert "AutoChaos.agent_inject_instruction[triage]" in out and "did not fire" in out
+
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from drift.server import create_app
+
+    r = TestClient(create_app()).post("/api/custom-graph-run", json={
+        "module": "examples.ci.demo_app", "intensity": "exhaustive", "judge": "off",
+        "agent_chaos": True, "max_perturbations": 100})
+    assert r.status_code == 200, r.text
+    assert "agent" in {p["fault_layer"] for p in r.json()["perturbations"]}

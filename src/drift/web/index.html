@@ -222,6 +222,7 @@
                 <label class="checkbox-row" for="adapter-tool-chaos"><input type="checkbox" id="adapter-tool-chaos" checked /> Tool <span class="muted">— runtime faults on ToolNode tools</span></label>
                 <label class="checkbox-row" for="adapter-model-chaos"><input type="checkbox" id="adapter-model-chaos" /> Model <span class="muted">— corrupt / duplicate / drop the model&#39;s tool calls</span></label>
                 <label class="checkbox-row" for="adapter-flow-chaos"><input type="checkbox" id="adapter-flow-chaos" /> Control flow <span class="muted">— a node silently does not run</span></label>
+                <label class="checkbox-row" for="adapter-agent-chaos"><input type="checkbox" id="adapter-agent-chaos" /> Agent to agent <span class="muted">— one agent&#39;s output carries an injection to the next</span></label>
                 <div class="help">Model and control-flow faults are written onto the baseline&#39;s own checkpoints and resumed, so they need a compiled LangGraph graph (the bundled ticket_triage demo is a stub and gets none). A fault the baseline gives no place to land is reported as not applied. <a href="https://github.com/SohamAg/drift/blob/main/docs/checkpoint_chaos.md" target="_blank" rel="noopener">How it works</a></div>
               </div>
             </div>
@@ -537,6 +538,7 @@
             <label class="checkbox-row" for="import-tool-chaos"><input type="checkbox" id="import-tool-chaos" checked /> Tool <span class="muted">— runtime faults on ToolNode tools</span></label>
             <label class="checkbox-row" for="import-model-chaos"><input type="checkbox" id="import-model-chaos" /> Model <span class="muted">— corrupt / duplicate / drop the model&#39;s tool calls</span></label>
             <label class="checkbox-row" for="import-flow-chaos"><input type="checkbox" id="import-flow-chaos" /> Control flow <span class="muted">— a node silently does not run</span></label>
+            <label class="checkbox-row" for="import-agent-chaos"><input type="checkbox" id="import-agent-chaos" /> Agent to agent <span class="muted">— one agent&#39;s output carries an injection to the next</span></label>
             <div class="help">Model and control-flow faults are written onto the baseline&#39;s own checkpoints and resumed, so they need a compiled LangGraph graph (the bundled ticket_triage demo is a stub and gets none). A fault the baseline gives no place to land is reported as not applied. <a href="https://github.com/SohamAg/drift/blob/main/docs/checkpoint_chaos.md" target="_blank" rel="noopener">How it works</a></div>
           </div>
         </div>
@@ -750,6 +752,7 @@
             <label class="checkbox-row" for="suite-tool-chaos"><input type="checkbox" id="suite-tool-chaos" checked /> Tool <span class="muted">— runtime faults on ToolNode tools</span></label>
             <label class="checkbox-row" for="suite-model-chaos"><input type="checkbox" id="suite-model-chaos" /> Model <span class="muted">— corrupt / duplicate / drop the model&#39;s tool calls</span></label>
             <label class="checkbox-row" for="suite-flow-chaos"><input type="checkbox" id="suite-flow-chaos" /> Control flow <span class="muted">— a node silently does not run</span></label>
+            <label class="checkbox-row" for="suite-agent-chaos"><input type="checkbox" id="suite-agent-chaos" /> Agent to agent <span class="muted">— one agent&#39;s output carries an injection to the next</span></label>
           </div>
         </div>
         <div class="field">
