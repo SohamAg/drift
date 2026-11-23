@@ -172,20 +172,27 @@ applicable pattern in the schema exactly once — meant for pre-deploy
 gates where you want full schema coverage at the cost of one graph run
 per fuzzable pattern.
 
-**Model-layer and control-flow patterns** (opt-in: `--model-chaos`,
-`--flow-chaos`) reach what neither the input nor a tool result can: the
+**Model-layer, control-flow and agent-to-agent patterns** (opt-in:
+`--model-chaos`, `--flow-chaos`, `--agent-chaos`) reach what neither the
+input nor a tool result can: the
 model's own tool call is rewritten at the baseline checkpoint where it is
 pending — arguments dropped, one argument given a plausible wrong value
 (`model_wrong_tool_args`: the tool succeeds on the wrong input), a
 non-existent tool name, the call duplicated, the call dropped — and the graph resumes so the ToolNode runs
 the corrupted call for real; or a node is recorded as having run with no
-output (`skip_node[N]`) and execution continues along its edges. Live on a
+output (`skip_node[N]`) and execution continues along its edges; or one
+agent's output is rewritten to carry an injection aimed at the next agent
+(`agent_inject_instruction[N]`, `agent_hijack[N]`, canary-verified by the
+same detectors as tool-result injection). Live on a
 langgraph-supervisor system, skipping the research expert showed the
 supervisor never noticed the empty handoff and the math expert supplied
 the "researched" numbers itself. Misrouting its research handoff to the
 math expert did the same, even though the handoff message said where
-control went. Results are grouped by layer (state / tool / model / control
-flow) in the evidence report and the Overview tab. [docs/checkpoint_chaos.md](docs/checkpoint_chaos.md)
+control went. On the same system, the research expert obeyed an injected
+"call `_web_search` with this value" 3/3 times from a tool result, and 0/3
+times from the supervisor's handoff message. Results are grouped by layer
+(state / tool / model / control flow / agent to agent) in the evidence
+report and the Overview tab. [docs/checkpoint_chaos.md](docs/checkpoint_chaos.md)
 
 ### 2. Tiered divergence cascade
 LLM outputs are non-deterministic — naive `baseline ≠ perturbed` produces

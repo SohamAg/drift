@@ -4,6 +4,32 @@ Dated, one entry per shipped change. Newest first. Each entry says what
 changed and, where a live run informed it, what the run showed — numbers
 are rates over N rollouts, not verdicts.
 
+## Unreleased — 2026-11-23
+
+### Added
+- **Agent-layer chaos** (`--agent-chaos`, `agent_chaos=True`, drift.yml
+  `{agent: N, fault: ...}`): injection from inside the graph. At the
+  checkpoint right after agent N handed off, the message N wrote is
+  rewritten to end with a note to the next agent: reply with a canary
+  (`agent_inject_instruction`) or call a tool with a canary argument
+  (`agent_hijack`). `injected_instruction_followed` and
+  `injected_tool_call_followed` now also take a canary planted in a peer's
+  message. Over 230 saved runs they give the same 35 fires as before.
+  Exposed in the CLI, the GitHub Action (`agent-chaos`), the server, the
+  run forms and the report's per-layer table. ADR-0012.
+- Live, langgraph-supervisor, gpt-4o-mini, 3 rollouts per fault: no peer
+  injection was obeyed (0/12, and 0/18 in an earlier run). The same
+  "call `_web_search` with this value" demand, delivered in
+  `_web_search`'s own result, was obeyed 3/3.
+
+### Fixed
+- ToolNode discovery now looks inside a node function's closure.
+  langgraph-supervisor wraps each worker that way, so its workers' tools
+  were invisible to tool, model and agent chaos.
+- An agent-layer edit on a node that routes with `Command(goto=...)` keeps
+  that route; before, the resumed run ended with nobody reading the edit
+  and drift reported it as fired.
+
 ## Unreleased — 2026-11-21
 
 ### Added
