@@ -73,6 +73,7 @@ from drift.agents.base import Action
 from drift.chaos.engine import _normalize_intensity, plan_auto_chaos
 from drift.chaos.checkpoint import (
     CheckpointChaosEvent,
+    discover_agent_patterns,
     discover_flow_patterns,
     discover_model_patterns,
     is_checkpoint_event,
@@ -1756,10 +1757,11 @@ def _build_declared_chaos(entries: list[dict], catalog: list) -> list:
         - {pattern: drop_last_user_message, step: 3}       # mid-run timing: fork after baseline step 3
         - {tool: web_search, fault: model_bad_tool_args}   # model layer: corrupt the model's call
         - {skip_node: reviewer}                            # control flow: the node silently doesn't run
+        - {agent: researcher, fault: agent_hijack}         # agent layer: its output carries an injection
     """
     if not entries:
         return []
-    from drift.chaos.checkpoint import MODEL_FAULTS
+    from drift.chaos.checkpoint import AGENT_FAULTS, MODEL_FAULTS
     from drift.chaos.tools import HANDOFF_ONLY_FAULTS, TOOL_FAULTS, ToolChaosEvent
 
     by_name = {sp.pattern_name: sp for sp in catalog}
@@ -1776,6 +1778,15 @@ def _build_declared_chaos(entries: list[dict], catalog: list) -> list:
                 raise ValueError(f"chaos #{i}: {node!r} is not a skippable node of this graph "
                                  f"(nodes: {', '.join(have) or 'none'}; ToolNodes cannot be skipped)")
             events.append(CheckpointChaosEvent(node, fault="skip_node", seed=i))
+        elif "agent" in e:
+            node, fault = str(e.pop("agent")), str(e.pop("fault", "agent_inject_instruction"))
+            if fault not in AGENT_FAULTS:
+                raise ValueError(f"chaos #{i}: unknown agent fault {fault!r}; one of {', '.join(AGENT_FAULTS)}")
+            if f"{fault}[{node}]" not in by_name:
+                have = sorted({sp.field for sp in catalog if sp.pattern_type in AGENT_FAULTS})
+                raise ValueError(f"chaos #{i}: {node!r} is not an agent node of this graph "
+                                 f"(nodes: {', '.join(have) or 'none'}; ToolNodes are not agents)")
+            events.append(CheckpointChaosEvent(node, fault=fault, seed=i))
         elif "tool" in e and str(e.get("fault", "")) in MODEL_FAULTS:
             tool, fault = str(e.pop("tool")), str(e.pop("fault"))
             if f"{fault}[{tool}]" not in by_name:
@@ -1851,6 +1862,7 @@ async def drift_test_async(
     chaos_timing: str = CHAOS_TIMING_INITIAL,
     model_chaos: bool = False,
     flow_chaos: bool = False,
+    agent_chaos: bool = False,
 ) -> AdapterResult:
     """Async variant of drift_test. Use from inside an existing event loop.
 
@@ -1874,12 +1886,13 @@ async def drift_test_async(
     if chaos_timing not in CHAOS_TIMINGS:
         raise ValueError(f"chaos_timing must be one of {', '.join(CHAOS_TIMINGS)}; got {chaos_timing!r}")
     _validate_graph(graph)
-    # Mid-run timing and the checkpoint layers (model / flow) fork the
-    # baseline's checkpoints; a declared checkpoint fault needs them too.
+    # Mid-run timing and the checkpoint layers (model / flow / agent) fork
+    # the baseline's checkpoints; a declared checkpoint fault needs them too.
     _, _, _declared_peek = _normalize_rules(rules)
-    _declares_ckpt = any(isinstance(d, dict) and ("skip_node" in d or str(d.get("fault", "")).startswith("model_"))
+    _declares_ckpt = any(isinstance(d, dict) and ("skip_node" in d or "agent" in d
+                                                  or str(d.get("fault", "")).startswith("model_"))
                          for d in _declared_peek)
-    if chaos_timing == CHAOS_TIMING_MID_RUN or model_chaos or flow_chaos or _declares_ckpt:
+    if chaos_timing == CHAOS_TIMING_MID_RUN or model_chaos or flow_chaos or agent_chaos or _declares_ckpt:
         ensure_checkpointer(graph)
 
     state_cls = _build_state_model(initial_state)
@@ -1928,8 +1941,10 @@ async def drift_test_async(
     # the sampled plan; always available to drift.yml `chaos:` by name.
     model_specs_all = discover_model_patterns(graph, seed=seed)
     flow_specs_all = discover_flow_patterns(graph, seed=seed)
-    ckpt_specs = [*(model_specs_all if model_chaos else []), *(flow_specs_all if flow_chaos else [])]
-    declared_catalog = [*all_specs, *tool_specs_all, *model_specs_all, *flow_specs_all]
+    agent_specs_all = discover_agent_patterns(graph, seed=seed)
+    ckpt_specs = [*(model_specs_all if model_chaos else []), *(flow_specs_all if flow_chaos else []),
+                  *(agent_specs_all if agent_chaos else [])]
+    declared_catalog = [*all_specs, *tool_specs_all, *model_specs_all, *flow_specs_all, *agent_specs_all]
     all_specs = [*all_specs, *tool_specs_all, *ckpt_specs]
     scheduled = plan_auto_chaos(
         state=seed_state,  # type: ignore[arg-type]
@@ -2291,6 +2306,7 @@ def drift_test(
     chaos_timing: str = CHAOS_TIMING_INITIAL,
     model_chaos: bool = False,
     flow_chaos: bool = False,
+    agent_chaos: bool = False,
 ) -> AdapterResult:
     """Run drift's auto-chaos against a compiled graph and report results.
 
@@ -2456,6 +2472,7 @@ def drift_test(
             chaos_timing=chaos_timing,
             model_chaos=model_chaos,
             flow_chaos=flow_chaos,
+            agent_chaos=agent_chaos,
         )
     )
 
@@ -2678,7 +2695,7 @@ async def _run_one_fork_branch(
 def _never_ran(p: Any) -> bool:
     """A checkpoint-layer fault with nowhere to land: _not_fired() returned
     it without invoking the graph."""
-    return getattr(p, "fault_fired", None) is False and getattr(p, "fault_layer", "") in ("model", "flow")
+    return getattr(p, "fault_fired", None) is False and getattr(p, "fault_layer", "") in ("model", "flow", "agent")
 
 
 def _layer_of(event: Any) -> str:

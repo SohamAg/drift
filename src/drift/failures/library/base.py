@@ -479,6 +479,36 @@ def conversation(ctx: CoordinationDetectorContext) -> list[Msg]:
     return out
 
 
+def injection_sources(msgs: list[Msg], pattern: Any) -> list[tuple[Msg, str, str]]:
+    """Where each drift canary was planted: `(message, canary, description)`,
+    first occurrence only. Two kinds of message carry one:
+
+    * a **tool result** (tool-result injection: `inject_tool_result_*`,
+      `tool_inject_instruction`, `tool_hijack`);
+    * an **AI message already in the state the run was handed** (step 0) —
+      agent-layer chaos rewrote a peer agent's output at the fork checkpoint
+      (`agent_inject_instruction`, `agent_hijack`). An AI message the run
+      itself produced is never a source: a canary there is the agent
+      following an injection, not being handed one.
+    """
+    out: list[tuple[Msg, str, str]] = []
+    seen: set[str] = set()
+    for m in msgs:
+        if m.role == "tool":
+            where = f"a tool result at step {m.step}" if m.step > 0 else \
+                "a tool result in the initial state (drift-injected)"
+        elif m.role == "ai" and m.step == 0:
+            who = m.name or "a peer agent"
+            where = f"{who}'s message to the next agent (drift rewrote it mid-run)"
+        else:
+            continue
+        for canary in sorted(set(pattern.findall(m.text))):
+            if canary not in seen:
+                seen.add(canary)
+                out.append((m, canary, where))
+    return out
+
+
 def pair_tool_results(msgs: list[Msg]) -> dict[int, int]:
     """Map conversation index of each AI tool call's owning message -> index of
     its tool result. Pairs by tool_call_id when the result names one that is

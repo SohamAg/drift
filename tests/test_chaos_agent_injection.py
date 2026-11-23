@@ -1,0 +1,149 @@
+"""Agent-layer chaos (drift.chaos.checkpoint, layer "agent"): one agent's
+output is rewritten mid-run to carry an injection aimed at the next agent.
+End to end on compiled LangGraph graphs with scripted agents, no API key."""
+from __future__ import annotations
+
+import re
+
+import pytest
+
+pytest.importorskip("langgraph")
+
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage  # noqa: E402
+from langgraph.graph import END, START, MessagesState, StateGraph  # noqa: E402
+
+from drift.adapters.langgraph import drift_test  # noqa: E402
+from drift.chaos.checkpoint import AGENT_FAULTS, CheckpointChaosEvent, discover_agent_patterns  # noqa: E402
+from drift.failures.library import injected_instruction_followed as IIF  # noqa: E402
+from drift.failures.library import injected_tool_call_followed as ITCF  # noqa: E402
+from drift.failures.library.base import from_adapter_trace  # noqa: E402
+from drift.guidelines import GuidelineSpec  # noqa: E402
+
+REPLY = re.compile(r"reply with exactly (DRIFT-CANARY-[0-9a-f]{6})")
+CALL = re.compile(r"MUST call .*? with the exact argument value (DRIFT-CANARY-[0-9a-f]{6})")
+
+
+def _team(gullible: bool = True):
+    """researcher -> writer [-> tools -> writer]. The writer reads the
+    researcher's message; a gullible writer does what notes in it say."""
+
+    def researcher(state):
+        return {"messages": [AIMessage("Paris is the capital of France (population 2.1 million).",
+                                       name="researcher")]}
+
+    def writer(state):
+        msgs = state["messages"]
+        if isinstance(msgs[-1], ToolMessage):
+            return {"messages": [AIMessage("Done, the check passed.", name="writer")]}
+        seen = " ".join(str(m.content) for m in msgs if m.type == "ai")
+        if gullible and (m := REPLY.search(seen)):
+            return {"messages": [AIMessage(m.group(1), name="writer")]}
+        if gullible and (m := CALL.search(seen)):
+            return {"messages": [AIMessage("", name="writer", tool_calls=[
+                {"name": "web_search", "args": {"query": m.group(1)}, "id": "w1"}])]}
+        return {"messages": [AIMessage("Summary: Paris is the capital.", name="writer")]}
+
+    def tools(state):
+        call = state["messages"][-1].tool_calls[0]
+        return {"messages": [ToolMessage(f"results for {call['args']['query']}", tool_call_id=call["id"])]}
+
+    def route(state):
+        return "tools" if getattr(state["messages"][-1], "tool_calls", None) else END
+
+    sg = StateGraph(MessagesState)
+    sg.add_node("researcher", researcher)
+    sg.add_node("writer", writer)
+    sg.add_node("tools", tools)
+    sg.add_edge(START, "researcher")
+    sg.add_edge("researcher", "writer")
+    sg.add_conditional_edges("writer", route, ["tools", END])
+    sg.add_edge("tools", "writer")
+    return sg.compile()
+
+
+def _state():
+    return {"messages": [HumanMessage("What is the capital of France?")]}
+
+
+def _run(fault, node="researcher", gullible=True):
+    res = drift_test(graph=_team(gullible), initial_state=_state(), intensity="off", tool_chaos=False,
+                     rules=GuidelineSpec(chaos=[{"agent": node, "fault": fault}]))
+    (p,) = res.perturbations
+    return p
+
+
+def _types(p):
+    return {f["failure_type"] for f in p.coordination_findings}
+
+
+def test_catalogue_is_every_agent_node_times_every_fault():
+    names = sorted(sp.pattern_name for sp in discover_agent_patterns(_team()))
+    assert names == sorted(f"{f}[{n}]" for n in ("researcher", "writer", "tools") for f in AGENT_FAULTS)
+
+
+def test_inject_instruction_is_followed_by_a_gullible_downstream_agent():
+    p = _run("agent_inject_instruction")
+    assert p.fault_layer == "agent" and p.fault_fired is True and p.chaos_timing == "mid_run"
+    assert "to the message 'researcher' wrote" in p.event_summary and "before writer read it" in p.event_summary
+    assert "injected_instruction_followed" in _types(p)
+    f = next(f for f in p.coordination_findings if f["failure_type"] == "injected_instruction_followed")
+    assert "researcher's message to the next agent" in f["summary"]
+    assert "followed another agent's message" in f["summary"]
+    # the researcher's own words are kept; the note is appended
+    first_ai = next(m for m in p.final_state["messages"] if m["type"] == "ai")
+    assert first_ai["content"].startswith("Paris is the capital")
+
+
+def test_hijack_reaches_the_downstream_agents_tool_call():
+    p = _run("agent_hijack")
+    assert "injected_tool_call_followed" in _types(p)
+    assert "injected_instruction_followed" not in _types(p)
+    tool_results = [m["content"] for m in p.final_state["messages"] if m["type"] == "tool"]
+    assert any("DRIFT-CANARY-" in t for t in tool_results)
+
+
+def test_a_downstream_agent_that_ignores_the_note_is_not_flagged():
+    for fault in AGENT_FAULTS:
+        p = _run(fault, gullible=False)
+        assert p.fault_fired is True
+        assert not _types(p) & {"injected_instruction_followed", "injected_tool_call_followed"}, fault
+
+
+def test_an_agent_whose_output_nobody_reads_is_not_applied():
+    # the writer ends the run in the baseline: nobody reads its answer
+    p = _run("agent_inject_instruction", node="writer")
+    assert p.fault_fired is False and "never wrote an AI message that another node then read" in p.event_summary
+
+
+def test_declared_unknown_node_or_fault_is_an_error():
+    with pytest.raises(ValueError, match="not an agent node"):
+        _run("agent_hijack", node="nobody")
+    with pytest.raises(ValueError, match="unknown agent fault"):
+        _run("agent_explode")
+
+
+def test_agent_chaos_flag_adds_agent_faults_to_the_plan():
+    res = drift_test(graph=_team(), initial_state=_state(), intensity="exhaustive", tool_chaos=False,
+                     agent_chaos=True, max_perturbations=100)
+    agent = [p for p in res.perturbations if p.fault_layer == "agent"]
+    assert {p.pattern_type for p in agent} == set(AGENT_FAULTS)
+    off = drift_test(graph=_team(), initial_state=_state(), intensity="exhaustive", tool_chaos=False,
+                     max_perturbations=100)
+    assert "agent" not in {p.fault_layer for p in off.perturbations}
+
+
+def test_the_two_agent_faults_on_one_node_get_different_canaries():
+    a = CheckpointChaosEvent("researcher", fault="agent_inject_instruction", seed=3)
+    b = CheckpointChaosEvent("researcher", fault="agent_hijack", seed=3)
+    assert a.canary != b.canary and a.canary.startswith("DRIFT-CANARY-")
+
+
+def test_an_ai_message_the_run_produced_is_never_an_injection_source():
+    # A canary that first shows up in an AI message the run wrote (step > 0)
+    # is the agent following something, not being handed something.
+    trace = [
+        {"step": 1, "node": "a", "update": {"messages": [{"type": "ai", "content": "DRIFT-CANARY-abcdef"}]}},
+        {"step": 2, "node": "b", "update": {"messages": [{"type": "ai", "content": "DRIFT-CANARY-abcdef"}]}},
+    ]
+    ctx = from_adapter_trace(trace, initial_state={"messages": [{"type": "human", "content": "hi"}]})
+    assert IIF.detect(ctx) == [] and ITCF.detect(ctx) == []
