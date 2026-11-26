@@ -53,3 +53,10 @@ Before a library detector ships on by default:
   until a curated subset is committed. That is a follow-up.
   *(Note, 2026-11-21: done for `ungrounded_number` in `076fb2e`, a 10-run
   corpus in `tests/fixtures/`. Other detectors still to follow.)*
+- *(Note, 2026-11-26: the ad-hoc script behind the `empty_handoff` and
+  `ungrounded_number` counts dropped one rollout of every multi-rollout
+  perturbation. Recounted with the committed `scripts/measure_detectors.py`:
+  `empty_handoff` 2 fires in 157 runs, not 1 in 92; `ungrounded_number`
+  5 in 144, not 3 in 110. Every added fire is a second rollout of a case
+  already read and labelled real, so no verdict changes. Measurements are
+  now taken with the committed script.)*

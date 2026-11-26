@@ -47,6 +47,9 @@ excused exactly the fabrication the detector exists to catch.
 
 ## Evidence (condition 3)
 Measured over the 110 saved runs under `results/` that have tool results.
+*(Recounted 2026-11-26 with `scripts/measure_detectors.py`: 144 runs and 5
+fires, all real. The original script dropped one rollout per multi-rollout
+perturbation; see ADR-0011's note.)*
 Every fire was checked by reading the conversation:
 
 | | Fires | Real fabrications |

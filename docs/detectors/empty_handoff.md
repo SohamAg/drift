@@ -61,9 +61,15 @@ but 'research_expert' produced no message: the next turn is 'supervisor', which 
 off again — nothing checked that 'research_expert' answered
 ```
 
-Scanned against the 92 saved baseline and perturbed runs under `results/`
-(supervisor, deepagents, adversarial and react systems), it fired exactly
-once: on this run.
+Scanned against the saved baseline and perturbed runs under `results/`
+(supervisor, deepagents, adversarial and react systems), it fired only on
+this perturbation: in both of its rollouts, 2 fires in 157 runs.
+
+*Correction, 2026-11-26:* this page first said "92 runs, fired once". The
+script behind that count dropped one rollout of every perturbation that
+ran more than once. Recounted with `scripts/measure_detectors.py
+--before 20261116 empty_handoff` on the same result files: 157 runs, 2
+fires, both the run above. The finding is unchanged; the counts were low.
 
 ## How to fix — architecture, not runtime
 

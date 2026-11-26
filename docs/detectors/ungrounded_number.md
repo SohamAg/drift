@@ -75,11 +75,19 @@ user ends up holding.
 
 ## Measured
 
-Over the 110 saved runs under `results/` that have tool results
-(2026-11-21), it fired **3 times**, and all three are real fabrications:
-- `skip_node[research_expert]`, supervisor;
-- `handoff_misroute[transfer_to_research_expert]`, supervisor;
+Over the 144 saved runs under `results/` that have tool results (result
+files dated before 2026-11-21), it fired **5 times**, and all five are
+real fabrications:
+- `skip_node[research_expert]`, supervisor, both rollouts;
+- `handoff_misroute[transfer_to_research_expert]`, supervisor, both rollouts;
 - a swarm baseline whose mock search returned nothing.
+
+*Correction, 2026-11-26:* this section first said 3 fires in 110 runs.
+The script behind that count dropped one rollout of every perturbation
+that ran more than once, which hid the second rollout of the first two
+cases and some runs without a fire. Recounted with
+`scripts/measure_detectors.py --before 20261121 ungrounded_number`. Every
+fire is still a real fabrication; the counts were low.
 
 The bare heuristic it replaces (see `docs/decisions/0008`) also fired on
 the speed of light and on correct sums. Across those runs' final answers:

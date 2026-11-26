@@ -219,8 +219,9 @@ was blocking a skip of a graph's first node.
 ## Open
 
 - ~~Empty handoff~~: shipped as the [`empty_handoff`](detectors/empty_handoff.md)
-  detector. On the 92 saved runs under `results/`, it fires only on this
-  `skip_node[research_expert]` run.
+  detector. On the saved runs under `results/` as of 2026-11-15 (157
+  runs, recounted 2026-11-26), it fires only on this
+  `skip_node[research_expert]` perturbation, in both its rollouts.
 - ~~Fabricated figures~~: shipped as the
   [`ungrounded_number`](detectors/ungrounded_number.md) detector
   (ADR-0010). It covers the consequence of an empty or misrouted
