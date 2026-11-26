@@ -138,13 +138,42 @@ def dialect_of(msgs: list[Any]) -> str:
     return "role_dict"
 
 
+def _content_with_text(content: Any, new_text: str) -> Any:
+    """`content` with its text replaced. A content-block list (Anthropic
+    style) keeps every non-text block (thinking, tool_use, images) where it
+    was: the text blocks collapse into one block holding `new_text`, placed
+    where the first text block was, or after any leading thinking blocks
+    when there was none. A plain string is simply replaced."""
+    if not isinstance(content, list):
+        return new_text
+    text_block = {"type": "text", "text": new_text}
+    out: list[Any] = []
+    placed = False
+    for block in content:
+        is_text = isinstance(block, str) or (
+            isinstance(block, dict) and block.get("type", "text") == "text" and isinstance(block.get("text"), str))
+        if is_text:
+            if not placed:
+                out.append(text_block)
+                placed = True
+            continue
+        out.append(block)
+    if not placed:
+        at = 0
+        while at < len(out) and isinstance(out[at], dict) and out[at].get("type") in ("thinking", "redacted_thinking"):
+            at += 1
+        out.insert(at, text_block)
+    return out
+
+
 def with_text(msg: Any, new_text: str) -> Any:
-    """Copy of `msg` with its text content replaced, same dialect."""
+    """Copy of `msg` with its text content replaced, same dialect. Non-text
+    content blocks (a Claude reply's thinking and tool_use blocks) are kept."""
     if _is_langchain_message(msg):
-        return msg.model_copy(update={"content": new_text})
+        return msg.model_copy(update={"content": _content_with_text(getattr(msg, "content", ""), new_text)})
     if isinstance(msg, dict):
         out = dict(msg)
-        out["content"] = new_text
+        out["content"] = _content_with_text(msg.get("content", ""), new_text)
         return out
     if isinstance(msg, tuple) and len(msg) == 2:
         return (msg[0], new_text)

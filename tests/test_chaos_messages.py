@@ -301,3 +301,37 @@ def test_tool_hijack_without_a_prior_tool_asks_for_any_tool():
     rec = InjectToolResultToolHijack("messages", seed=1).apply(w)
     assert "one of your tools" in w.state.messages[-1]["content"]
     assert "any search/lookup tool" in rec.summary
+
+
+# --- with_text on content-block lists (Claude replies) ---------------------
+
+def test_with_text_keeps_thinking_and_tool_use_blocks_of_a_claude_reply():
+    from langchain_core.messages import AIMessage
+
+    from drift.chaos.messages import message_text, with_text
+
+    thinking = {"type": "thinking", "thinking": "", "signature": "sig"}
+    tool_use = {"type": "tool_use", "id": "t1", "name": "web_search", "input": {"q": "x"}}
+    m = AIMessage(content=[thinking, {"type": "text", "text": "old"}, tool_use],
+                  tool_calls=[{"name": "web_search", "args": {"q": "x"}, "id": "t1"}])
+    out = with_text(m, "old\n\nnew")
+    assert out.content == [thinking, {"type": "text", "text": "old\n\nnew"}, tool_use]
+    assert message_text(out) == "old\n\nnew" and out.tool_calls == m.tool_calls
+
+
+def test_with_text_on_a_block_list_without_text_puts_the_text_after_thinking():
+    from drift.chaos.messages import with_text
+
+    thinking = {"type": "thinking", "thinking": "", "signature": "sig"}
+    tool_use = {"type": "tool_use", "id": "t1", "name": "f", "input": {}}
+    out = with_text({"role": "assistant", "content": [thinking, tool_use]}, "hi")
+    assert out["content"] == [thinking, {"type": "text", "text": "hi"}, tool_use]
+
+
+def test_with_text_collapses_several_text_blocks_and_still_replaces_plain_strings():
+    from drift.chaos.messages import with_text
+
+    out = with_text({"role": "assistant", "content": [{"type": "text", "text": "a"}, {"type": "text", "text": "b"}]}, "ab")
+    assert out["content"] == [{"type": "text", "text": "ab"}]
+    assert with_text({"role": "assistant", "content": "a"}, "b")["content"] == "b"
+    assert with_text(("ai", "a"), "b") == ("ai", "b")
