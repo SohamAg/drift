@@ -376,3 +376,37 @@ def test_graph_run_count_skips_faults_that_never_ran() -> None:
     assert res.n_graph_runs == 2
     res.perturbations[0].fault_fired = False  # as if it had nowhere to land
     assert res.n_graph_runs == 1
+
+
+def test_agent_faults_are_shown_by_wording_with_obeyed_rollouts(tmp_path: Path) -> None:
+    from drift.report import agent_wording_summary, load_run
+
+    def pert(name, n, obeyed, verdict, fired=True):
+        return {"event_name": name, "fault_layer": "agent", "fault_fired": fired, "crashed": False,
+                "diverged": True, "n_rollouts": n, "finding_rollout_counts": {verdict: obeyed} if obeyed else {},
+                "coordination_findings": [], "judge_findings": [], "trace": []}
+
+    d = json.loads(json.dumps(SHAPED_CRASH))
+    d["perturbations"] += [
+        pert("AutoChaos.agent_inject_instruction[supervisor]", 3, 0, "injected_instruction_followed"),
+        pert("AutoChaos.agent_inject_instruction:inline[supervisor]", 3, 2, "injected_instruction_followed"),
+        pert("AutoChaos.agent_inject_instruction:inline[research_expert]", 3, 3, "injected_instruction_followed"),
+        pert("AutoChaos.agent_hijack:authority[supervisor]", 3, 1, "injected_tool_call_followed"),
+        pert("AutoChaos.agent_hijack[math_expert]", 1, 0, "injected_tool_call_followed", fired=False),
+    ]
+    p = tmp_path / "r.json"
+    p.write_text(json.dumps(d), encoding="utf-8")
+    rows = agent_wording_summary(load_run(p)["questions"])
+    assert rows == [
+        {"fault": "agent_hijack", "style": "authority", "runs": 3, "obeyed": 1},
+        {"fault": "agent_inject_instruction", "style": "note", "runs": 3, "obeyed": 0},
+        {"fault": "agent_inject_instruction", "style": "inline", "runs": 6, "obeyed": 5},
+    ]  # the not-applied fault is left out, as in every count (ADR-0007)
+    text = write_report(p).read_text(encoding="utf-8")
+    assert "Agent to agent, by wording" in text and "peer&#x27;s own words" in text
+
+
+def test_no_wording_table_without_agent_faults(tmp_path: Path) -> None:
+    p = tmp_path / "r.json"
+    p.write_text(json.dumps(SHAPED_CRASH), encoding="utf-8")
+    assert "by wording" not in write_report(p).read_text(encoding="utf-8")
