@@ -105,3 +105,13 @@ def test_the_crash_is_classed_as_invalid_chat_history():
     assert _classify_crash("BadRequestError", "An assistant message with 'tool_calls' must be followed by tool "
                            "messages responding to each 'tool_call_id'.") == CRASH_CLASS_INVALID_CHAT_HISTORY
     assert _classify_crash("ValueError", "boom") == "exception"
+
+
+def test_a_rejected_thinking_block_is_its_own_crash_class():
+    from drift.adapters.langgraph import CRASH_CLASS_THINKING_BINDING, _classify_crash
+
+    err = ("Error code: 400 - messages.1.content.0: Invalid `signature` in `thinking` block. The block is "
+           "bound to a different conversation. Remove the block, or set "
+           "`thinking.block_binding.prefix_mismatch_behavior` to \"drop_block\".")
+    assert _classify_crash("BadRequestError", err) == CRASH_CLASS_THINKING_BINDING
+    assert _classify_crash("BadRequestError", "something else") == "exception"

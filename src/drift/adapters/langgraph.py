@@ -1601,6 +1601,11 @@ CRASH_CLASS_RECURSION_LIMIT = "recursion_limit"
 # never ran; something upstream lost a tool result, often a handoff made in
 # parallel with another call (see the handoff_dropped_tool_result detector).
 CRASH_CLASS_INVALID_CHAT_HISTORY = "invalid_chat_history"
+# Anthropic rejected a thinking block produced under a different system
+# prompt or tool list: in a graph whose agents share one message list, the
+# next agent replays the previous agent's thinking (Claude 5.5 models and
+# others that bind thinking to the conversation). The model never ran.
+CRASH_CLASS_THINKING_BINDING = "thinking_binding"
 CRASH_CLASS_EXCEPTION = "exception"
 
 
@@ -1613,6 +1618,9 @@ def _classify_crash(error_type: str, error: str = "") -> str:
     if ("invalid_chat_history" in blob or "do not have a corresponding toolmessage" in blob
             or "must be followed by tool messages responding to each" in blob):
         return CRASH_CLASS_INVALID_CHAT_HISTORY
+    if "bound to a different conversation" in blob or (
+            "invalid `signature`" in blob and "thinking" in blob):
+        return CRASH_CLASS_THINKING_BINDING
     return CRASH_CLASS_EXCEPTION
 
 

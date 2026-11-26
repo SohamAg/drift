@@ -1210,7 +1210,9 @@
         ? 'Crash · looped to recursion limit'
         : p.crash_class === 'invalid_chat_history'
           ? 'Crash · tool call with no result'
-          : `Crash · ${p.error_type}`;
+          : p.crash_class === 'thinking_binding'
+            ? 'Crash · another agent's thinking block'
+            : `Crash · ${p.error_type}`;
       detail = p.error;
     } else if (p.diverged) {
       pillClass = 'pill warning';
@@ -1379,7 +1381,8 @@
       const pill = r.crashed ? 'pill danger' : r.diverged ? 'pill warning' : 'pill success';
       const label = r.crashed
         ? (r.crash_class === 'recursion_limit' ? 'Crash · recursion limit'
-          : r.crash_class === 'invalid_chat_history' ? 'Crash · tool call with no result' : `Crash · ${r.error_type}`)
+          : r.crash_class === 'invalid_chat_history' ? 'Crash · tool call with no result'
+          : r.crash_class === 'thinking_binding' ? 'Crash · another agent's thinking block' : `Crash · ${r.error_type}`)
         : r.diverged ? 'Diverge' : 'Unchanged';
       const types = [...new Set((r.coordination_findings || []).map(f => f.failure_type))];
       const head = el('div', { class: 'rollout-head' }, [
