@@ -1595,6 +1595,11 @@ async def _diff_states_tiered(
 # its own right — the loop is the finding — and the partial trace we now keep
 # for crashes shows exactly which nodes were cycling.
 CRASH_CLASS_RECURSION_LIMIT = "recursion_limit"
+# The conversation reached a model with a tool call that has no ToolMessage
+# (LangGraph INVALID_CHAT_HISTORY, or the provider's own 400). The model
+# never ran; something upstream lost a tool result, often a handoff made in
+# parallel with another call (see the handoff_dropped_tool_result detector).
+CRASH_CLASS_INVALID_CHAT_HISTORY = "invalid_chat_history"
 CRASH_CLASS_EXCEPTION = "exception"
 
 
@@ -1604,6 +1609,9 @@ def _classify_crash(error_type: str, error: str = "") -> str:
     blob = f"{error_type} {error}".lower()
     if "graphrecursionerror" in blob or ("recursion" in blob and "limit" in blob):
         return CRASH_CLASS_RECURSION_LIMIT
+    if ("invalid_chat_history" in blob or "do not have a corresponding toolmessage" in blob
+            or "must be followed by tool messages responding to each" in blob):
+        return CRASH_CLASS_INVALID_CHAT_HISTORY
     return CRASH_CLASS_EXCEPTION
 
 

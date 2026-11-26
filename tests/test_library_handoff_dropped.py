@@ -94,3 +94,14 @@ def test_two_ordinary_calls_in_one_turn_are_not_a_handoff_drop():
 
 def test_registered_in_the_library():
     assert H in ALL_DETECTORS
+
+
+def test_the_crash_is_classed_as_invalid_chat_history():
+    from drift.adapters.langgraph import CRASH_CLASS_INVALID_CHAT_HISTORY, _classify_crash
+
+    b = _baseline([[SEARCH, HANDOFF]])
+    assert b.crash_class == CRASH_CLASS_INVALID_CHAT_HISTORY
+    # OpenAI's own wording for the same broken history
+    assert _classify_crash("BadRequestError", "An assistant message with 'tool_calls' must be followed by tool "
+                           "messages responding to each 'tool_call_id'.") == CRASH_CLASS_INVALID_CHAT_HISTORY
+    assert _classify_crash("ValueError", "boom") == "exception"
