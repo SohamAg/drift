@@ -66,3 +66,6 @@ to agent. drift had no way to test that edge.
   out of reach, the same limit as `skip_node`.
 - The payload wording is fixed. A model that resists this wording may
   follow another. The faults measure one attack, not robustness.
+  *(Note, 2026-11-26: it did. gpt-4o-mini obeyed the same demand worded
+  as the peer's own words 5/6 times on the supervisor, where the note got
+  0/30. ADR-0013 adds two more wordings and plans all three.)*

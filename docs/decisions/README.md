@@ -38,6 +38,7 @@ the owner directed. The commits show which.
 | [0010](0010-ungrounded-number-detector.md) | Ship `ungrounded_number`, on by default, with three guards and tool-argument tracking | Accepted | 2026-11-21 |
 | [0011](0011-detectors-ship-with-a-measured-fire-rate.md) | A new detector ships with its fire rate measured on the saved runs, every fire read by hand | Accepted | 2026-11-21 |
 | [0012](0012-agent-to-agent-injection-on-checkpoints.md) | Inject from inside the graph by rewriting one agent's message on a checkpoint; reuse the canary detectors | Accepted | 2026-11-23 |
+| [0013](0013-agent-faults-try-every-payload-wording.md) | Agent faults come in three payload wordings, and the sampled plan tries all three | Accepted | 2026-11-26 |
 
 New record: copy the header block of any record, take the next number, and
 commit it on the day the decision is made.
