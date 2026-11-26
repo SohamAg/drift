@@ -128,3 +128,40 @@ def test_install_restores_the_node_and_reports_unfired_misroute():
         g.invoke(STATE)  # the scripted supervisor only ever asks for research
     assert ev.installed_on == ["supervisor/tools"] and not ev.fired
     assert "never made call #1" in ev.outcome_note()
+
+
+def test_model_faults_are_only_planned_on_tools_a_root_toolnode_runs():
+    # A supervisor's workers run their tools inside their own subgraph, so a
+    # worker's pending call never sits at a root checkpoint. Model faults on
+    # those tools used to be catalogued and then always "not applied".
+    from langchain_core.tools import tool
+
+    from drift.chaos.checkpoint import discover_model_patterns, root_tool_names
+    from drift.chaos.tools import tool_names
+
+    @tool
+    def web_search(query: str) -> str:
+        """Search the web."""
+        return "NYC has 8.3M people."
+
+    from langgraph_supervisor import create_supervisor
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        from langgraph.prebuilt import create_react_agent
+
+        research = create_react_agent(_Worker(messages=iter([]), reply="ok"), [web_search], name="research_expert")
+        g = create_supervisor([research], model=_Supervisor(messages=iter([]))).compile()
+    assert "web_search" in tool_names(g)  # tool faults still reach it
+    assert "web_search" not in root_tool_names(g)
+    assert not [sp for sp in discover_model_patterns(g) if sp.field == "web_search"]
+    with pytest.raises(ValueError, match="only a sub-agent's own ToolNode runs it"):
+        drift_test(graph=g, initial_state=STATE, intensity="off",
+                   rules=_spec([{"tool": "web_search", "fault": "model_bad_tool_args"}]))
+
+
+def test_a_single_react_agents_tools_keep_their_model_faults():
+    from drift.chaos.checkpoint import root_tool_names
+    from tests.test_chaos_checkpoint import _react
+
+    assert root_tool_names(_react()) == ["web_search"]

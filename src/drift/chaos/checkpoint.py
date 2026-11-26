@@ -509,14 +509,29 @@ def skippable_nodes(graph: Any) -> list[str]:
     return [str(n) for n in nodes if n not in ("__start__", "__end__") and n not in tool_nodes]
 
 
-def discover_model_patterns(graph: Any, *, seed: int = 0, faults: list[str] | None = None) -> list[ChaosSpec]:
-    """One spec per (tool reachable through a ToolNode × model fault),
-    named like `model_bad_tool_args[web_search]`."""
-    from drift.chaos.tools import tool_names
+def root_tool_names(graph: Any) -> list[str]:
+    """Tools run by a ToolNode at the root of the graph, sorted. A model
+    fault lands on a root checkpoint where the model's call is pending; a
+    tool run by a sub-agent's own ToolNode (`research_expert/tools`) is
+    called and answered inside that sub-agent's step, so no root
+    checkpoint ever holds its pending call."""
+    from drift.chaos.tools import find_tool_nodes
 
+    names: set[str] = set()
+    for path, node in find_tool_nodes(graph):
+        if "/" not in path:
+            names.update(str(n) for n in node._tools_by_name)
+    return sorted(names)
+
+
+def discover_model_patterns(graph: Any, *, seed: int = 0, faults: list[str] | None = None) -> list[ChaosSpec]:
+    """One spec per (tool run by a root ToolNode × model fault), named like
+    `model_bad_tool_args[web_search]`. Tools only a sub-agent runs are left
+    out: their calls are never pending at a root checkpoint (see
+    root_tool_names), so every such fault would be not applied."""
     chosen = list(faults or MODEL_FAULTS)
     specs: list[ChaosSpec] = []
-    for name in tool_names(graph):
+    for name in root_tool_names(graph):
         for fault in chosen:
             if fault not in MODEL_FAULTS:
                 raise ValueError(f"unknown model fault {fault!r}; one of {', '.join(MODEL_FAULTS)}")
@@ -566,5 +581,5 @@ def is_checkpoint_event(event: Any) -> bool:
 __all__ = [
     "AGENT_FAULTS", "AGENT_PAYLOAD_STYLES", "FAULT_LAYER_AGENT", "FAULT_LAYER_FLOW", "FAULT_LAYER_MODEL", "FLOW_FAULTS", "MODEL_FAULTS",
     "CheckpointChaosEvent", "CheckpointEdit", "discover_agent_patterns", "discover_flow_patterns",
-    "discover_model_patterns", "is_checkpoint_event", "skippable_nodes", "wrong_value_args",
+    "discover_model_patterns", "is_checkpoint_event", "root_tool_names", "skippable_nodes", "wrong_value_args",
 ]

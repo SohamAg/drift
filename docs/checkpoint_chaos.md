@@ -226,10 +226,13 @@ was blocking a skip of a graph's first node.
   (ADR-0010). It covers the consequence of an empty or misrouted
   handoff: numbers in the answer that no tool supplied.
 - Model faults on tools called outside a ToolNode are unreachable (same
-  boundary as tool chaos). Since the closure fix, the supervisor system's
-  worker tools are in the model-layer catalogue, but their calls are
-  pending inside the worker's subgraph, never at a root checkpoint, so
-  those faults are reported as not applied.
+  boundary as tool chaos). So are tools that only a sub-agent's own
+  ToolNode runs (the supervisor system's `_web_search`, `_add`,
+  `_multiply`): the call is made and answered inside the worker's step,
+  never pending at a root checkpoint. Since 2026-11-26 those tools are
+  left out of the model-layer catalogue rather than listed and always
+  reported as not applied, and declaring one is an error that points to
+  tool faults, which do reach them.
 - Agent faults target root nodes only. Two agents inside one subgraph
   cannot be targeted from the parent, for the same reason.
 - Agent-layer results so far are one framework and one model. A swarm

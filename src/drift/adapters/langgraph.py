@@ -1795,6 +1795,13 @@ def _build_declared_chaos(entries: list[dict], catalog: list) -> list:
             tool, fault = str(e.pop("tool")), str(e.pop("fault"))
             if f"{fault}[{tool}]" not in by_name:
                 have = sorted({sp.field for sp in catalog if sp.pattern_type in MODEL_FAULTS})
+                nested = sorted({sp.field for sp in catalog if sp.pattern_type in TOOL_FAULTS})
+                if tool in nested:
+                    raise ValueError(
+                        f"chaos #{i}: {fault} cannot reach {tool!r}: only a sub-agent's own ToolNode runs it, so "
+                        "its call is never pending at a root checkpoint, where model faults land. Tool faults "
+                        f"({{tool: {tool}, fault: tool_error}}) do reach it. Root tools: {', '.join(have) or 'none'}"
+                    )
                 raise ValueError(
                     f"chaos #{i}: tool {tool!r} is not reachable through a ToolNode of this graph "
                     f"(tools found: {', '.join(have) or 'none'})"
