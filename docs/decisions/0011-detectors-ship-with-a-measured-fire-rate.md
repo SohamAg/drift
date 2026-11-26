@@ -60,3 +60,7 @@ Before a library detector ships on by default:
   5 in 144, not 3 in 110. Every added fire is a second rollout of a case
   already read and labelled real, so no verdict changes. Measurements are
   now taken with the committed script.)*
+- *(Note, 2026-11-26: corpus done for `injected_instruction_followed` and
+  `injected_tool_call_followed`: 39 runs in `tests/fixtures/`, positives
+  from tool results and from peer agents' messages, built by
+  `scripts/build_injection_corpus.py`.)*
