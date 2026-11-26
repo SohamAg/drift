@@ -401,3 +401,17 @@ def test_cli_passes_agent_styles(capsys):
     out = capsys.readouterr().out
     assert "AutoChaos.agent_inject_instruction:inline[triage]" in out
     assert "AutoChaos.agent_inject_instruction[triage]" not in out
+
+
+def test_server_takes_agent_styles():
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from drift.server import create_app
+
+    r = TestClient(create_app()).post("/api/custom-graph-run", json={
+        "module": "examples.ci.demo_app", "intensity": "exhaustive", "judge": "off",
+        "agent_chaos": True, "agent_styles": ["authority"], "max_perturbations": 100})
+    assert r.status_code == 200, r.text
+    names = {p["event_name"] for p in r.json()["perturbations"] if p["fault_layer"] == "agent"}
+    assert names and all(":authority[" in n for n in names)

@@ -42,6 +42,14 @@
 
   // Parses "node: role" lines (one per line, blank lines ignored) into
   // {node: role} for the coordination_roles request field.
+  // The wordings ticked under "Agent to agent": null when all three are
+  // ticked (the server then plans every style, its default), else the list.
+  function readAgentStyles(prefix) {
+    const boxes = [...document.querySelectorAll(`#${prefix}-agent-styles input[type="checkbox"]`)];
+    const picked = boxes.filter(b => b.checked).map(b => b.value);
+    return boxes.length && picked.length === boxes.length ? null : picked;
+  }
+
   function parseRolesTextarea(id) {
     const raw = ($(id).value || '').trim();
     if (!raw) return {};
@@ -530,6 +538,11 @@
     const model_chaos = $('#adapter-model-chaos').checked;
     const flow_chaos = $('#adapter-flow-chaos').checked;
     const agent_chaos = $('#adapter-agent-chaos').checked;
+    const agent_styles = readAgentStyles('adapter');
+    if (agent_chaos && agent_styles && !agent_styles.length) {
+      status.textContent = 'pick at least one wording for the agent-to-agent faults';
+      return;
+    }
     const max_judge_calls = parseInt($('#adapter-max-judge-calls').value, 10);
     const similarity_threshold = parseFloat($('#adapter-similarity-threshold').value);
     const coordination_roles = parseRolesTextarea('#adapter-coordination-roles');
@@ -549,13 +562,14 @@
           auto_chaos_exclude, judge, judge_model, user_guidelines, rules_yaml,
           coordination_roles, required_followups, policy_field,
           divergence_mode, baseline_rollouts, perturbation_rollouts, chaos_timing,
-          tool_chaos, model_chaos, flow_chaos, agent_chaos,
+          tool_chaos, model_chaos, flow_chaos, agent_chaos, agent_styles,
           max_judge_calls: Number.isFinite(max_judge_calls) ? max_judge_calls : 10,
           similarity_threshold: Number.isFinite(similarity_threshold) ? similarity_threshold : 0.85,
           track_history,
         },
       });
-      setActiveRun(data, { graph_name, state_overrides, rules_yaml, chaos_timing, tool_chaos, model_chaos, flow_chaos, agent_chaos });
+      setActiveRun(data, { graph_name, state_overrides, rules_yaml, chaos_timing, tool_chaos, model_chaos, flow_chaos,
+                           agent_chaos, agent_styles });
       renderAdapterResult(data, 'adapter');
       $('#adapter-result').classList.remove('hidden');
       $('#adapter-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1089,6 +1103,7 @@
     if (ctx.model_chaos) parts.push('--model-chaos');
     if (ctx.flow_chaos) parts.push('--flow-chaos');
     if (ctx.agent_chaos) parts.push('--agent-chaos');
+    if (ctx.agent_chaos && ctx.agent_styles && ctx.agent_styles.length) parts.push(`--agent-styles ${ctx.agent_styles.join(',')}`);
     parts.push(`--judge ${data.judge || 'off'}`);
     if (data.seed != null) parts.push(`--seed ${data.seed}`);
     if (ctx.rules_yaml && ctx.rules_yaml.trim()) parts.push('--guidelines drift.yml');
@@ -1946,9 +1961,14 @@
     const model_chaos = $('#import-model-chaos').checked;
     const flow_chaos = $('#import-flow-chaos').checked;
     const agent_chaos = $('#import-agent-chaos').checked;
+    const agent_styles = readAgentStyles('import');
 
     const btn = $('#import-run');
     const status = $('#import-status');
+    if (agent_chaos && agent_styles && !agent_styles.length) {
+      status.textContent = 'pick at least one wording for the agent-to-agent faults';
+      return;
+    }
     btn.disabled = true;
     status.textContent = 'importing + running (a real graph invocation can take minutes)…';
     try {
@@ -1959,11 +1979,11 @@
           intensity, judge, max_perturbations,
           coordination_roles, required_followups, policy_field, track_history,
           divergence_mode, baseline_rollouts, perturbation_rollouts, rules_yaml, chaos_timing, tool_chaos,
-          model_chaos, flow_chaos, agent_chaos,
+          model_chaos, flow_chaos, agent_chaos, agent_styles,
         },
       });
       setActiveRun(data, { module, build_fn, initial_state_fn, query, model, rules_yaml, chaos_timing, tool_chaos,
-                           model_chaos, flow_chaos, agent_chaos });
+                           model_chaos, flow_chaos, agent_chaos, agent_styles });
       renderAdapterResult(data, 'import');
       $('#import-result').classList.remove('hidden');
       $('#import-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2292,9 +2312,14 @@
     const model_chaos = $('#suite-model-chaos').checked;
     const flow_chaos = $('#suite-flow-chaos').checked;
     const agent_chaos = $('#suite-agent-chaos').checked;
+    const agent_styles = readAgentStyles('suite');
 
     const btn = $('#suite-run');
     const status = $('#suite-status');
+    if (agent_chaos && agent_styles && !agent_styles.length) {
+      status.textContent = 'pick at least one wording for the agent-to-agent faults';
+      return;
+    }
     btn.disabled = true;
     status.textContent = `running ${target_names.length} target(s) sequentially — this can take a while…`;
     try {
@@ -2302,7 +2327,7 @@
         method: 'POST',
         body: { target_names, intensity, seed, max_perturbations, judge, track_history,
                 divergence_mode, baseline_rollouts, perturbation_rollouts,
-                chaos_timing, tool_chaos, model_chaos, flow_chaos, agent_chaos },
+                chaos_timing, tool_chaos, model_chaos, flow_chaos, agent_chaos, agent_styles },
       });
       const results = data.results || [];
       renderSuiteResults(results);

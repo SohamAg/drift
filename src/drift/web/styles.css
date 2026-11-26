@@ -353,6 +353,9 @@ main { max-width: 1200px; padding: clamp(16px, 3vw, 40px); flex: 1; }
   cursor: pointer;
 }
 .checkbox-row input[type="checkbox"] { margin: 0; accent-color: var(--accent); }
+/* agent-fault wordings, under the "Agent to agent" checkbox */
+.agent-styles { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 2px 0 4px 22px; font-size: 12px; }
+.agent-styles .checkbox-row { font-weight: 400; }
 
 /* --------------------------------------------------------- regression panel */
 .regression-flags { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
