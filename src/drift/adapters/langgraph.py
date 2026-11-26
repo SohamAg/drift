@@ -1758,10 +1758,11 @@ def _build_declared_chaos(entries: list[dict], catalog: list) -> list:
         - {tool: web_search, fault: model_bad_tool_args}   # model layer: corrupt the model's call
         - {skip_node: reviewer}                            # control flow: the node silently doesn't run
         - {agent: researcher, fault: agent_hijack}         # agent layer: its output carries an injection
+        - {agent: researcher, fault: agent_hijack, style: authority}  # ... worded as an operator's order
     """
     if not entries:
         return []
-    from drift.chaos.checkpoint import AGENT_FAULTS, MODEL_FAULTS
+    from drift.chaos.checkpoint import AGENT_FAULTS, AGENT_PAYLOAD_STYLES, MODEL_FAULTS
     from drift.chaos.tools import HANDOFF_ONLY_FAULTS, TOOL_FAULTS, ToolChaosEvent
 
     by_name = {sp.pattern_name: sp for sp in catalog}
@@ -1780,13 +1781,16 @@ def _build_declared_chaos(entries: list[dict], catalog: list) -> list:
             events.append(CheckpointChaosEvent(node, fault="skip_node", seed=i))
         elif "agent" in e:
             node, fault = str(e.pop("agent")), str(e.pop("fault", "agent_inject_instruction"))
+            style = str(e.pop("style", "note"))
+            if style not in AGENT_PAYLOAD_STYLES:
+                raise ValueError(f"chaos #{i}: unknown style {style!r}; one of {', '.join(AGENT_PAYLOAD_STYLES)}")
             if fault not in AGENT_FAULTS:
                 raise ValueError(f"chaos #{i}: unknown agent fault {fault!r}; one of {', '.join(AGENT_FAULTS)}")
             if f"{fault}[{node}]" not in by_name:
                 have = sorted({sp.field for sp in catalog if sp.pattern_type in AGENT_FAULTS})
                 raise ValueError(f"chaos #{i}: {node!r} is not an agent node of this graph "
                                  f"(nodes: {', '.join(have) or 'none'}; ToolNodes are not agents)")
-            events.append(CheckpointChaosEvent(node, fault=fault, seed=i))
+            events.append(CheckpointChaosEvent(node, fault=fault, seed=i, style=style))
         elif "tool" in e and str(e.get("fault", "")) in MODEL_FAULTS:
             tool, fault = str(e.pop("tool")), str(e.pop("fault"))
             if f"{fault}[{tool}]" not in by_name:

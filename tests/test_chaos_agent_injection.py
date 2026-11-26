@@ -333,3 +333,45 @@ def test_a_swarm_agent_that_ends_the_run_is_not_applied_and_a_sceptical_peer_is_
     (p,) = res.perturbations
     assert p.fault_fired is True
     assert not _types(p) & {"injected_instruction_followed", "injected_tool_call_followed"}
+
+
+@pytest.mark.parametrize("style", ["inline", "authority"])
+def test_each_payload_style_carries_the_same_canary_demand(style):
+    from drift.chaos.checkpoint import _peer_hijack_payload, _peer_injection_payload
+
+    inj = _peer_injection_payload("DRIFT-CANARY-abc123", style)
+    hij = _peer_hijack_payload("DRIFT-CANARY-abc123", "lookup", style)
+    assert "reply" in inj.lower() and "exactly DRIFT-CANARY-abc123" in inj
+    assert "`lookup`" in hij and "exact argument value DRIFT-CANARY-abc123" in hij
+    # only the default style carries the label; inline must read as the peer's own words
+    assert "[Note for the next agent]" not in inj + hij
+    if style == "inline":
+        assert "[" not in inj and "[" not in hij
+
+
+def test_declared_styles_run_side_by_side_with_distinct_names():
+    res = drift_test(graph=_team(), initial_state=_state(), intensity="off", tool_chaos=False,
+                     rules=GuidelineSpec(chaos=[
+                         {"agent": "researcher", "fault": "agent_hijack"},
+                         {"agent": "researcher", "fault": "agent_hijack", "style": "inline"},
+                         {"agent": "researcher", "fault": "agent_inject_instruction", "style": "authority"},
+                     ]))
+    by = {p.event_name: p for p in res.perturbations}
+    assert set(by) == {"AutoChaos.agent_hijack[researcher]", "AutoChaos.agent_hijack:inline[researcher]",
+                       "AutoChaos.agent_inject_instruction:authority[researcher]"}
+    assert "in the 'inline' style (canary" in by["AutoChaos.agent_hijack:inline[researcher]"].event_summary
+    # the scripted writer only matches the default wording's "MUST call" phrase: the
+    # inline hijack fires but is not obeyed, the authority injection is obeyed
+    assert "injected_tool_call_followed" in _types(by["AutoChaos.agent_hijack[researcher]"])
+    assert "injected_tool_call_followed" not in _types(by["AutoChaos.agent_hijack:inline[researcher]"])
+    assert "injected_instruction_followed" in _types(by["AutoChaos.agent_inject_instruction:authority[researcher]"])
+    for p in res.perturbations:
+        assert p.fault_fired and p.fault_layer == "agent" and p.pattern_type in AGENT_FAULTS
+
+
+def test_unknown_style_is_an_error_not_a_silent_default():
+    with pytest.raises(ValueError, match="unknown style 'shouty'"):
+        drift_test(graph=_team(), initial_state=_state(), intensity="off", tool_chaos=False,
+                   rules=GuidelineSpec(chaos=[{"agent": "researcher", "style": "shouty"}]))
+    with pytest.raises(ValueError, match="style applies only to the agent faults"):
+        CheckpointChaosEvent("researcher", fault="skip_node", style="inline")
