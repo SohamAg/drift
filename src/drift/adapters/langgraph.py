@@ -72,6 +72,7 @@ from difflib import SequenceMatcher
 from drift.agents.base import Action
 from drift.chaos.engine import _normalize_intensity, plan_auto_chaos
 from drift.chaos.checkpoint import (
+    AGENT_PAYLOAD_STYLES,
     CheckpointChaosEvent,
     discover_agent_patterns,
     discover_flow_patterns,
@@ -1882,6 +1883,7 @@ async def drift_test_async(
     model_chaos: bool = False,
     flow_chaos: bool = False,
     agent_chaos: bool = False,
+    agent_styles: list[str] | tuple[str, ...] | None = None,
 ) -> AdapterResult:
     """Async variant of drift_test. Use from inside an existing event loop.
 
@@ -1961,8 +1963,14 @@ async def drift_test_async(
     model_specs_all = discover_model_patterns(graph, seed=seed)
     flow_specs_all = discover_flow_patterns(graph, seed=seed)
     agent_specs_all = discover_agent_patterns(graph, seed=seed)
+    # agent_styles: which payload wordings the sampled plan tries on each
+    # agent. Default: every style. Live, which wording a model obeys depended
+    # on the model and the edge, and no one wording found them all (ADR-0013).
+    # drift.yml picks a style per entry.
+    agent_specs_auto = discover_agent_patterns(graph, seed=seed,
+                                               styles=list(agent_styles or AGENT_PAYLOAD_STYLES))
     ckpt_specs = [*(model_specs_all if model_chaos else []), *(flow_specs_all if flow_chaos else []),
-                  *(agent_specs_all if agent_chaos else [])]
+                  *(agent_specs_auto if agent_chaos else [])]
     declared_catalog = [*all_specs, *tool_specs_all, *model_specs_all, *flow_specs_all, *agent_specs_all]
     all_specs = [*all_specs, *tool_specs_all, *ckpt_specs]
     scheduled = plan_auto_chaos(
@@ -2331,6 +2339,7 @@ def drift_test(
     model_chaos: bool = False,
     flow_chaos: bool = False,
     agent_chaos: bool = False,
+    agent_styles: list[str] | tuple[str, ...] | None = None,
 ) -> AdapterResult:
     """Run drift's auto-chaos against a compiled graph and report results.
 
@@ -2497,6 +2506,7 @@ def drift_test(
             model_chaos=model_chaos,
             flow_chaos=flow_chaos,
             agent_chaos=agent_chaos,
+            agent_styles=agent_styles,
         )
     )
 

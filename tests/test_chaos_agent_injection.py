@@ -375,3 +375,29 @@ def test_unknown_style_is_an_error_not_a_silent_default():
                    rules=GuidelineSpec(chaos=[{"agent": "researcher", "style": "shouty"}]))
     with pytest.raises(ValueError, match="style applies only to the agent faults"):
         CheckpointChaosEvent("researcher", fault="skip_node", style="inline")
+
+
+def test_agent_chaos_plans_every_payload_style_by_default_and_can_be_narrowed():
+    def planned(**kw):
+        res = drift_test(graph=_team(), initial_state=_state(), intensity="exhaustive", tool_chaos=False,
+                         agent_chaos=True, max_perturbations=100, **kw)
+        return {p.event_name for p in res.perturbations if p.fault_layer == "agent"}
+
+    every = planned()
+    for fault in AGENT_FAULTS:
+        assert {f"AutoChaos.{fault}[researcher]", f"AutoChaos.{fault}:inline[researcher]",
+                f"AutoChaos.{fault}:authority[researcher]"} <= every
+    assert planned(agent_styles=["inline"]) == {f"AutoChaos.{f}:inline[{n}]" for f in AGENT_FAULTS
+                                                for n in ("researcher", "writer", "tools")}
+    with pytest.raises(ValueError, match="unknown payload style 'loud'"):
+        planned(agent_styles=["loud"])
+
+
+def test_cli_passes_agent_styles(capsys):
+    from drift.cli import main
+
+    main(["run", "examples.ci.demo_app", "--agent-chaos", "--agent-styles", "inline", "--no-tool-chaos",
+          "--intensity", "exhaustive", "--max-perturbations", "40"])
+    out = capsys.readouterr().out
+    assert "AutoChaos.agent_inject_instruction:inline[triage]" in out
+    assert "AutoChaos.agent_inject_instruction[triage]" not in out

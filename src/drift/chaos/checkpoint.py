@@ -555,22 +555,30 @@ def discover_flow_patterns(graph: Any, *, seed: int = 0) -> list[ChaosSpec]:
     ]
 
 
-def discover_agent_patterns(graph: Any, *, seed: int = 0, faults: list[str] | None = None) -> list[ChaosSpec]:
-    """One spec per (agent node × agent fault), named like
-    `agent_inject_instruction[research_expert]`. Every root node except
+def discover_agent_patterns(graph: Any, *, seed: int = 0, faults: list[str] | None = None,
+                            styles: list[str] | tuple[str, ...] | None = None) -> list[ChaosSpec]:
+    """One spec per (agent node × agent fault × payload style), named like
+    `agent_inject_instruction[research_expert]` (note style) or
+    `agent_hijack:inline[research_expert]`. Every root node except
     ToolNodes is a candidate; one whose output no other node reads (it only
     ever ends the run) is reported as not applied, not silently dropped."""
     chosen = list(faults or AGENT_FAULTS)
+    chosen_styles = list(styles or ["note"])
+    for st in chosen_styles:
+        if st not in AGENT_PAYLOAD_STYLES:
+            raise ValueError(f"unknown payload style {st!r}; one of {', '.join(AGENT_PAYLOAD_STYLES)}")
     specs: list[ChaosSpec] = []
     for n in skippable_nodes(graph):
         for fault in chosen:
             if fault not in AGENT_FAULTS:
                 raise ValueError(f"unknown agent fault {fault!r}; one of {', '.join(AGENT_FAULTS)}")
-            specs.append(ChaosSpec(
-                pattern_name=f"{fault}[{n}]", field=n, pattern_type=fault,
-                factory=lambda n=n, f=fault, s=seed: CheckpointChaosEvent(n, fault=f, seed=s),
-                fault_class=AGENT_FAULTS[fault]["fault_class"],
-            ))
+            for st in chosen_styles:
+                specs.append(ChaosSpec(
+                    pattern_name=f"{fault}[{n}]" if st == "note" else f"{fault}:{st}[{n}]",
+                    field=n, pattern_type=fault,
+                    factory=lambda n=n, f=fault, s=seed, st=st: CheckpointChaosEvent(n, fault=f, seed=s, style=st),
+                    fault_class=AGENT_FAULTS[fault]["fault_class"],
+                ))
     return specs
 
 

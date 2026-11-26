@@ -176,6 +176,7 @@ class AdapterDemoRequest(BaseModel):
     model_chaos: bool = False
     flow_chaos: bool = False
     agent_chaos: bool = False
+    agent_styles: list[str] | None = None
 
     # Agent/node name -> role label (e.g. "verifier", "executor"). Powers
     # role-aware library detectors (role_drift); falls back to name-pattern
@@ -298,6 +299,7 @@ class CustomGraphRequest(BaseModel):
     model_chaos: bool = False
     flow_chaos: bool = False
     agent_chaos: bool = False
+    agent_styles: list[str] | None = None
 
     coordination_roles: dict[str, str] = Field(default_factory=dict)
     required_followups: dict[str, str] = Field(default_factory=dict)
@@ -347,6 +349,7 @@ class SuiteRunRequest(BaseModel):
     model_chaos: bool = False
     flow_chaos: bool = False
     agent_chaos: bool = False
+    agent_styles: list[str] | None = None
 
     # Divergence cascade + rollouts, shared across targets like everything else.
     divergence_mode: str = "exact"
@@ -1560,7 +1563,7 @@ def create_app() -> FastAPI:
                 tool_chaos=req.tool_chaos,
                 chaos_timing=req.chaos_timing,
                 model_chaos=req.model_chaos,
-                flow_chaos=req.flow_chaos, agent_chaos=req.agent_chaos,
+                flow_chaos=req.flow_chaos, agent_chaos=req.agent_chaos, agent_styles=req.agent_styles,
                 divergence_mode=req.divergence_mode,
                 baseline_rollouts=req.baseline_rollouts,
                 perturbation_rollouts=req.perturbation_rollouts,
@@ -1618,7 +1621,7 @@ def create_app() -> FastAPI:
                 tool_chaos=req.tool_chaos,
                 chaos_timing=req.chaos_timing,
                 model_chaos=req.model_chaos,
-                flow_chaos=req.flow_chaos, agent_chaos=req.agent_chaos,
+                flow_chaos=req.flow_chaos, agent_chaos=req.agent_chaos, agent_styles=req.agent_styles,
                 divergence_mode=req.divergence_mode,
                 baseline_rollouts=req.baseline_rollouts,
                 perturbation_rollouts=req.perturbation_rollouts,
@@ -1708,7 +1711,7 @@ def create_app() -> FastAPI:
                     tool_chaos=req.tool_chaos,
                     chaos_timing=req.chaos_timing,
                     model_chaos=req.model_chaos,
-                    flow_chaos=req.flow_chaos, agent_chaos=req.agent_chaos,
+                    flow_chaos=req.flow_chaos, agent_chaos=req.agent_chaos, agent_styles=req.agent_styles,
                 )
             except (TypeError, ValueError) as e:
                 results.append({
