@@ -137,3 +137,21 @@ def test_supervisor_handoffs_are_suggested_for_misroute_not_forbidden():
     assert "{skip_node: research}" in text
     spec = guidelines.parse_yaml(_with_chaos_examples(text))
     assert {"tool": "transfer_to_math", "fault": "handoff_misroute"} in spec.chaos
+
+
+def test_model_fault_example_only_names_a_tool_a_root_toolnode_runs():
+    # A supervisor's worker tools run inside the worker's subgraph; a model
+    # fault there is an error since 2026-11-26, so init must not suggest one.
+    facts = GraphFacts(spec="app:build", tools=["_add", "_web_search", "transfer_to_math"],
+                       handoff_tools=["transfer_to_math"], skippable=["supervisor", "math", "research"],
+                       root_tools=[])
+    text = render_drift_yml(facts)
+    assert "model_wrong_tool_args" not in text and "{tool: _add, fault: tool_error}" in text
+    assert "{agent: supervisor, fault: agent_inject_instruction, style: inline}" in text
+    spec = guidelines.parse_yaml(_with_chaos_examples(text))
+    assert {"agent": "supervisor", "fault": "agent_inject_instruction", "style": "inline"} in spec.chaos
+
+
+def test_a_single_agent_graph_gets_no_agent_fault_example():
+    text = render_drift_yml(GraphFacts(spec="m", tools=["web_search"], skippable=["agent"], root_tools=["web_search"]))
+    assert "agent_inject_instruction" not in text and "model_wrong_tool_args" in text

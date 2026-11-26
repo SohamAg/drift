@@ -27,6 +27,9 @@ class GraphFacts:
     tools: list[str] = field(default_factory=list)
     handoff_tools: list[str] = field(default_factory=list)   # misroutable handoffs (transfer_to_*)
     skippable: list[str] = field(default_factory=list)       # nodes skip_node can target
+    # tools a root ToolNode runs: the only ones model faults can reach. None =
+    # not inspected (facts built by hand), treated as every tool.
+    root_tools: list[str] | None = None
     state_fields: list[str] = field(default_factory=list)
     nodes: list[str] = field(default_factory=list)
     error: str = ""
@@ -61,9 +64,10 @@ def inspect_graph(spec: str, initial_state_fn: str = "initial_state") -> GraphFa
     except Exception:  # noqa: BLE001
         facts.tools = []
     try:
-        from drift.chaos.checkpoint import skippable_nodes
+        from drift.chaos.checkpoint import root_tool_names, skippable_nodes
 
         facts.skippable = skippable_nodes(graph)
+        facts.root_tools = root_tool_names(graph)
     except Exception:  # noqa: BLE001
         facts.skippable = []
     nodes = getattr(getattr(graph, "bound", graph), "nodes", None)
@@ -149,13 +153,21 @@ def render_drift_yml(facts: GraphFacts | None = None) -> str:
     ]
     examples = []
     if tools:
-        examples += [f"#   - {{tool: {tools[0]}, fault: tool_error}}            # the tool returns an API error",
-                     f"#   - {{tool: {tools[0]}, fault: model_wrong_tool_args}}  # right tool, plausible wrong argument"]
+        examples.append(f"#   - {{tool: {tools[0]}, fault: tool_error}}            # the tool returns an API error")
+        # A model fault lands where the model's call is pending at a root
+        # checkpoint: only tools a root ToolNode runs, never a sub-agent's own.
+        reachable = [t for t in tools if facts.root_tools is None or t in facts.root_tools]
+        if reachable:
+            examples.append(f"#   - {{tool: {reachable[0]}, fault: model_wrong_tool_args}}  "
+                            "# right tool, plausible wrong argument")
     if facts.handoff_tools:
         examples.append(f"#   - {{tool: {facts.handoff_tools[0]}, fault: handoff_misroute}}  "
                         "# the handoff reaches a different agent")
     if facts.skippable:
         examples.append(f"#   - {{skip_node: {facts.skippable[-1]}}}               # that node silently does not run")
+    if len(facts.skippable) >= 2:
+        examples.append(f"#   - {{agent: {facts.skippable[0]}, fault: agent_inject_instruction, style: inline}}  "
+                        "# its message tells the next agent to drop the task")
     if examples:
         lines += ["# For example (replace `chaos: []` with):", "# chaos:", *examples]
     return "\n".join(lines) + "\n"
