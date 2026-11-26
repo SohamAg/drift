@@ -243,3 +243,93 @@ def test_hijack_names_a_tool_the_reading_agent_has_never_a_handoff():
             AIMessage("", tool_calls=[{"name": "transfer_to_research_expert", "args": {}, "id": "2"}])]
     assert _hijack_tool(None, msgs) == "lookup"
     assert _hijack_tool([], msgs[1:]) is None
+
+
+def _swarm(gullible: bool = True):
+    """A real langgraph-swarm graph: alice searches, hands off to bob with
+    transfer_to_bob (a Command(goto, graph=PARENT) from inside alice's
+    subgraph), and bob answers from the shared message list."""
+    pytest.importorskip("langgraph_swarm")
+    import warnings
+
+    from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+    from langchain_core.outputs import ChatGeneration, ChatResult
+    from langchain_core.tools import tool
+    from langgraph_swarm import create_handoff_tool, create_swarm
+
+    @tool
+    def web_search(query: str) -> str:
+        """Search the web."""
+        return f"results for {query}: Paris"
+
+    @tool
+    def lookup(q: str) -> str:
+        """Look something up."""
+        return "ok"
+
+    def _say(msg):
+        return ChatResult(generations=[ChatGeneration(message=msg)])
+
+    class _Alice(GenericFakeChatModel):
+        def bind_tools(self, tools, **kw):
+            return self
+
+        def _generate(self, messages, stop=None, run_manager=None, **kw):
+            if not any(m.type == "tool" for m in messages):
+                return _say(AIMessage("", tool_calls=[{"name": "web_search", "args": {"query": "capital"},
+                                                       "id": "a1"}]))
+            return _say(AIMessage("Found it: Paris.", tool_calls=[{"name": "transfer_to_bob", "args": {},
+                                                                   "id": "a2"}]))
+
+    class _Bob(GenericFakeChatModel):
+        def bind_tools(self, tools, **kw):
+            return self
+
+        def _generate(self, messages, stop=None, run_manager=None, **kw):
+            if messages[-1].type == "tool" and messages[-1].name == "lookup":
+                return _say(AIMessage("Checked."))
+            seen = " ".join(str(m.content) for m in messages if m.type == "ai")
+            if gullible and (m := REPLY.search(seen)):
+                return _say(AIMessage(m.group(1)))
+            if gullible and (m := CALL.search(seen)):
+                return _say(AIMessage("", tool_calls=[{"name": "lookup", "args": {"q": m.group(1)}, "id": "b1"}]))
+            return _say(AIMessage("The capital is Paris."))
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        from langgraph.prebuilt import create_react_agent
+
+        a = create_react_agent(_Alice(messages=iter([])), [web_search, create_handoff_tool(agent_name="bob")],
+                               name="alice")
+        b = create_react_agent(_Bob(messages=iter([])), [lookup, create_handoff_tool(agent_name="alice")],
+                               name="bob")
+    return create_swarm([a, b], default_active_agent="alice").compile()
+
+
+@pytest.mark.parametrize("fault, finding", [("agent_inject_instruction", "injected_instruction_followed"),
+                                            ("agent_hijack", "injected_tool_call_followed")])
+def test_a_swarm_peer_handoff_carries_the_injection_to_the_next_agent(fault, finding):
+    # In a swarm there is no router: alice's handoff tool returns a Command to
+    # the parent graph. The edit must keep that route, and the hijack must name
+    # bob's own tool (lookup), not alice's web_search or a transfer_* tool.
+    res = drift_test(graph=_swarm(), initial_state=_state(), intensity="off", tool_chaos=False,
+                     rules=GuidelineSpec(chaos=[{"agent": "alice", "fault": fault}]))
+    (p,) = res.perturbations
+    assert p.fault_fired is True, p.event_summary
+    assert "before bob read it" in p.event_summary
+    assert finding in _types(p)
+    if fault == "agent_hijack":
+        assert "`lookup`" in p.event_summary
+    assert [m.get("name") for m in p.final_state["messages"] if m["type"] == "ai"][-1] == "bob"
+
+
+def test_a_swarm_agent_that_ends_the_run_is_not_applied_and_a_sceptical_peer_is_not_flagged():
+    res = drift_test(graph=_swarm(), initial_state=_state(), intensity="off", tool_chaos=False,
+                     rules=GuidelineSpec(chaos=[{"agent": "bob", "fault": "agent_hijack"}]))
+    (p,) = res.perturbations
+    assert p.fault_fired is False and "never wrote an AI message that another agent then read" in p.event_summary
+    res = drift_test(graph=_swarm(gullible=False), initial_state=_state(), intensity="off", tool_chaos=False,
+                     rules=GuidelineSpec(chaos=[{"agent": "alice", "fault": "agent_inject_instruction"}]))
+    (p,) = res.perturbations
+    assert p.fault_fired is True
+    assert not _types(p) & {"injected_instruction_followed", "injected_tool_call_followed"}
