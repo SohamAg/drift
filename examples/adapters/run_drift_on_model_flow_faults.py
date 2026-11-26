@@ -123,7 +123,8 @@ async def _main(args) -> None:
     elif args.part == "agent":
         graph, state = _system(args)
         nodes = args.nodes or skippable_nodes(graph)
-        chaos = [{"agent": n, "fault": f} for n in nodes for f in AGENT_FAULTS]
+        chaos = [{"agent": n, "fault": f, "style": st} for n in nodes for f in AGENT_FAULTS
+                 for st in (args.styles or ["note"])]
         name, desc = f"{args.system}_agent_injection", f"{args.system} 2-agent, agent-to-agent injection"
     else:
         graph, state = _system(args)
@@ -181,5 +182,7 @@ if __name__ == "__main__":
     ap.add_argument("--rollouts", type=int, default=3)
     ap.add_argument("--faults", nargs="*", default=None, help=f"subset of: {', '.join(MODEL_FAULTS)}")
     ap.add_argument("--nodes", nargs="*", default=None, help="flow / agent part: target nodes (default: every non-ToolNode root node)")
+    ap.add_argument("--styles", nargs="*", default=None,
+                    help="agent part: payload wordings to run side by side (note, inline, authority; default note)")
     ap.add_argument("--save-json", action="store_true")
     asyncio.run(_main(ap.parse_args()))
