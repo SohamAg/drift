@@ -193,6 +193,9 @@ control went. Injected through a peer agent's message, the same demand
 was ignored as a labelled note (gpt-4o-mini, 0/30) and obeyed when worded
 as the peer's own words (5/6); on gpt-4.1-mini a different wording won on
 each edge, and on a langgraph-swarm system even the note was obeyed 3/3.
+On Claude Haiku 5.5 the research expert obeyed a demand passed down from
+the supervisor 13/18 and the supervisor refused it 18/18 the other way;
+Claude Sonnet 5.5 obeyed 1/54.
 Results are grouped by layer
 (state / tool / model / control flow / agent to agent) in the evidence
 report and the Overview tab. [docs/checkpoint_chaos.md](docs/checkpoint_chaos.md)

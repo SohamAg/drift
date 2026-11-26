@@ -29,10 +29,28 @@ are rates over N rollouts, not verdicts.
   wordings, 3 rollouts per cell: the 2026-11-23 "0/30" was the note
   wording. gpt-4o-mini obeyed the peer's own words 5/6 on the supervisor;
   gpt-4.1-mini followed a different wording on each supervisor edge; the
-  swarm obeyed the note 3/3 on gpt-4.1-mini. No Claude run: the Anthropic
-  key here had no credit.
+  swarm obeyed the note 3/3 on gpt-4.1-mini.
+
+- The example multi-agent targets and the live script run on Claude
+  models (`--model claude-haiku-5-5`), through `examples/targets/_models.py`.
+  Live, Claude Haiku 5.5 and Sonnet 5.5, both systems, three wordings, 3
+  rollouts per cell: Haiku's research expert obeyed a supervisor-borne
+  demand 13/18, its supervisor 0/18 the other way; Sonnet obeyed 1/54.
+- Crash class `thinking_binding` ("Crash · another agent's thinking
+  block"): on Claude 5.5 the supervisor system crashed before any fault,
+  because each agent replays the previous agent's thinking block under its
+  own prompt and tools. The examples send `drop_block`;
+  `--claude-thinking default` reproduces the crash.
 
 ### Fixed
+- `injected_instruction_followed` counted a reply that named the canary
+  while refusing it as obeyed: 36 Claude runs, none on OpenAI models.
+  Such refusals are now negatives (`is_refusal_quoting`), and the injection
+  corpus keeps 5 of them.
+- Rewriting a message's text (agent faults, truncation) replaced a Claude
+  reply's content-block list with a string, dropping its thinking and
+  tool_use blocks.
+- The live script's saved runs now carry the model in their name.
 - Model faults are no longer planned on tools only a sub-agent's ToolNode
   runs; they could never land and always came back not applied. Declaring
   one is now an error that points to tool faults.
