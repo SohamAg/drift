@@ -30,11 +30,12 @@ DEFAULT_QUERY = (
 
 
 def build(model: str = "gpt-4o-mini"):
-    from langchain_openai import ChatOpenAI
     from langgraph.prebuilt import create_react_agent
     from langgraph_swarm import create_handoff_tool, create_swarm
 
-    llm = ChatOpenAI(model=model)
+    from ._models import chat_model
+
+    llm = chat_model(model)
 
     to_research = create_handoff_tool(
         agent_name="research_expert",

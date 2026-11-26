@@ -75,14 +75,15 @@ SWARM_Q = "I need the population of Tokyo, then multiply it by 0.5. Hand off bet
 
 
 def _react(model: str):
-    from langchain_openai import ChatOpenAI
     from run_drift_on_langgraph_supervisor import _web_search  # type: ignore
+
+    from examples.targets._models import chat_model
 
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", category=DeprecationWarning)
         from langgraph.prebuilt import create_react_agent
         return create_react_agent(
-            ChatOpenAI(model=model, temperature=0), tools=[_web_search],
+            chat_model(model, temperature=0), tools=[_web_search],
             prompt="You are a helpful assistant. Use web_search when you need facts.",
         )
 
@@ -106,8 +107,12 @@ def _system(args):
 
 
 async def _main(args) -> None:
-    if not os.environ.get("OPENAI_API_KEY"):
-        sys.exit("OPENAI_API_KEY not set")
+    from examples.targets import _models
+    from examples.targets._models import api_key_env
+
+    _models.DEFAULT_CLAUDE_THINKING = args.claude_thinking
+    if not os.environ.get(api_key_env(args.model)):
+        sys.exit(f"{api_key_env(args.model)} not set")
     if args.part == "model":
         graph = _react(args.model)
         state = {"messages": [{"role": "user", "content": REACT_Q}]}
@@ -139,6 +144,9 @@ async def _main(args) -> None:
     wall = time.perf_counter() - t0
     if args.save_json:
         RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+        # The model is part of the name and description: runs on different
+        # models are otherwise indistinguishable on disk.
+        name, desc = f"{name}_{args.model}", f"{desc} · {args.model}"
         shaped = shape_adapter_result(
             res, graph_meta={"name": name, "description": desc, "agents": []},
             seed=11, judge="off", judge_model=None, user_guidelines=None,
@@ -165,10 +173,14 @@ async def _main(args) -> None:
 
 
 def _final(state) -> str:
+    from drift.chaos.messages import message_text
+
     msgs = (state or {}).get("messages") or []
     for m in reversed(msgs):
-        if isinstance(m, dict) and m.get("type") == "ai" and m.get("content") and not m.get("tool_calls"):
-            return str(m["content"])[:110]
+        if isinstance(m, dict) and m.get("type") == "ai" and not m.get("tool_calls"):
+            text = message_text(m).strip()  # a Claude reply is a block list: thinking + text
+            if text:
+                return text[:110]
     return ""
 
 
@@ -180,6 +192,10 @@ if __name__ == "__main__":
     ap.add_argument("--system", choices=("supervisor", "swarm"), default="supervisor",
                     help="flow / handoff / agent parts: which multi-agent system to run")
     ap.add_argument("--rollouts", type=int, default=3)
+    ap.add_argument("--claude-thinking", choices=("drop_block", "default"), default="drop_block",
+                    help="Claude models only: 'drop_block' lets the API drop a thinking block that another agent "
+                         "produced (so supervisor/swarm graphs run); 'default' sends no setting, and on Claude 5.5 "
+                         "the second agent's call is rejected")
     ap.add_argument("--faults", nargs="*", default=None, help=f"subset of: {', '.join(MODEL_FAULTS)}")
     ap.add_argument("--nodes", nargs="*", default=None, help="flow / agent part: target nodes (default: every non-ToolNode root node)")
     ap.add_argument("--styles", nargs="*", default=None,

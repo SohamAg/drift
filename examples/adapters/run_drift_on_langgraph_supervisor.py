@@ -47,6 +47,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "src"))
+sys.path.insert(0, str(REPO_ROOT))
 
 from dotenv import load_dotenv  # noqa: E402
 
@@ -90,11 +91,12 @@ def _build_supervisor_mas(model_name: str = "gpt-4o-mini"):
     """
     # Imports here so the script doesn't crash if langgraph-supervisor isn't
     # installed — the friendly error happens in main() instead.
-    from langchain_openai import ChatOpenAI
     from langgraph.prebuilt import create_react_agent
     from langgraph_supervisor import create_supervisor
 
-    model = ChatOpenAI(model=model_name)
+    from examples.targets._models import chat_model
+
+    model = chat_model(model_name)
 
     math_agent = create_react_agent(
         model=model,

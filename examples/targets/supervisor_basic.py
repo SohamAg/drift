@@ -21,11 +21,12 @@ DEFAULT_QUERY = "What is 7 times 8? Then search the web for the capital of Franc
 
 
 def build(model: str = "gpt-4o-mini"):
-    from langchain_openai import ChatOpenAI
     from langgraph.prebuilt import create_react_agent
     from langgraph_supervisor import create_supervisor
 
-    llm = ChatOpenAI(model=model)
+    from ._models import chat_model
+
+    llm = chat_model(model)
 
     math_agent = create_react_agent(
         model=llm,
