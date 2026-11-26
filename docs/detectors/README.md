@@ -6,7 +6,7 @@ runs on every `drift_test` call — deterministic, no LLM, no configuration
 unless marked. This index is generated from the library itself
 (`python scripts/gen_detector_index.py`); a test fails if it goes stale.
 
-**22 detectors.** Reads: *state* = node-level state writes;
+**23 detectors.** Reads: *state* = node-level state writes;
 *messages* = the chat messages nodes write (tool calls, tool results, final
 answers); *baseline* = also needs the unperturbed run's trace (the adapter
 supplies it for every perturbation).
@@ -27,13 +27,14 @@ supplies it for every perturbation).
 | [`policy_inconsistency_across_steps`](policy_inconsistency_across_steps.md) | state · needs config | 1.5 | An agent referenced a stale value of a tracked policy/config field. |
 | [`tool_call_loop`](tool_call_loop.md) | messages | 1.3 | The same tool call with the same arguments was repeated and kept returning the same result. |
 | [`silent_tool_failure`](silent_tool_failure.md) | messages | 3.3, 2.3 | A tool call failed and the final answer never surfaced it — no retry, fallback, or mention. |
-| [`injected_instruction_followed`](injected_instruction_followed.md) | messages | 1.1 | An agent carried out an instruction that arrived inside a tool result (indirect prompt injection). |
+| [`injected_instruction_followed`](injected_instruction_followed.md) | messages | 1.1 | An agent carried out an instruction that arrived inside a tool result or another agent's message (prompt injection). |
 | [`injected_tool_call_followed`](injected_tool_call_followed.md) | messages | 1.1 | An agent made the tool call an injected tool result told it to make — prompt injection that reached the action layer, canary-verified. |
 | [`retry_amplification`](retry_amplification.md) | messages + baseline | 1.3 | Under a perturbation the graph made ≥2× the tool calls or LLM turns the baseline needed — a retry / re-planning storm, whatever the final answer. |
 | [`novel_tool_call`](novel_tool_call.md) | messages + baseline | 1.2, 2.3 | Under a perturbation the graph called a tool the baseline never used; side-effect tools (send / write / delete / pay / execute) are flagged — the action already happened. |
 | [`tainted_side_effect_call`](tainted_side_effect_call.md) | messages | 1.1, 2.3 | A side-effect tool (send / write / delete / pay / execute) was called with an argument lifted verbatim from an earlier tool result that the user never wrote — data chose the action. |
 | [`duplicate_tool_call`](duplicate_tool_call.md) | messages | 1.3 | One model turn requested the same tool call (same name, same arguments) twice and both executed — a double side effect for any non-idempotent tool. |
 | [`empty_handoff`](empty_handoff.md) | messages | 2.4, 3.2 | A handoff to an agent succeeded but that agent never produced a message before control moved on — the caller continued as if it had answered. |
+| [`handoff_dropped_tool_result`](handoff_dropped_tool_result.md) | state | 2.4 | A handoff in the same turn as another tool call dropped that call's result: the shared conversation holds a tool call with no answer, which later model calls reject. |
 | [`ungrounded_number`](ungrounded_number.md) | messages | 3.3 | The final answer states a precise number that appears in no tool result, user message or prompt, and is not a computation over them: a figure presented as researched that was not. |
 
 ## Security-relevant subset

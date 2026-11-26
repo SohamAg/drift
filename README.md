@@ -518,7 +518,7 @@ e:\drift\
 │   ├── chaos/             — schema-walked auto-chaos: patterns, message-aware patterns, planner,
 │   │                        tools.py (runtime tool faults via ToolNode wrap_tool_call)
 │   ├── failures/
-│   │   ├── library/       — coordination-failure detector library (22 detectors)
+│   │   ├── library/       — coordination-failure detector library (23 detectors)
 │   │   └── judge.py       — LLM judge over traces
 │   ├── gate.py            — pass/fail rules for `drift run --fail-on` / `drift gate`
 │   ├── guidelines.py      — drift.yml rule language (+ @drift.guideline) — docs/guidelines.md
@@ -572,7 +572,7 @@ top-vs-bottom compare).
   The noise floor measurement helps, but the threshold itself is one
   number applied across all fields — a per-field comparator override
   would be more correct.
-- **22 coordination detectors is a starting kit, not a complete library.**
+- **23 coordination detectors is a starting kit, not a complete library.**
   Twelve read node-level state writes; ten read the chat messages (tool
   calls, tool results, final answers, work and tools used vs the baseline,
   data flowing from tool results into privileged tool arguments, duplicate

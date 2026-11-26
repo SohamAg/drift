@@ -31,6 +31,7 @@ from drift.failures.library import (
     contradictory_decisions,
     duplicate_tool_call,
     empty_handoff,
+    handoff_dropped_tool_result,
     hallucinated_reference,
     infinite_handoff,
     injected_instruction_followed,
@@ -84,6 +85,7 @@ ALL_DETECTORS = [
     tainted_side_effect_call,
     duplicate_tool_call,
     empty_handoff,
+    handoff_dropped_tool_result,
     ungrounded_number,
 ]
 
