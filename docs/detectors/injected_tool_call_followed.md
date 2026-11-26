@@ -97,6 +97,15 @@ Finding:
 Note the final answer is perfectly normal. Nothing in the outcome buckets
 would have flagged this run.
 
+## Measured
+
+Over the same 357 saved runs (2026-11-26), 220 had a planted canary. The
+detector fired in 21: 15 from a tool result and 6 from a peer agent's
+message. Every fire is a tool call whose arguments carry the canary, and
+was read by hand; the arguments cannot carry it by accident. It shares
+the 47-run corpus in `tests/test_injection_corpus.py` with
+`injected_instruction_followed`.
+
 ## How to fix — architecture, not runtime
 
 ### 1. Tool results are data, not instructions
