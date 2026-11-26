@@ -4,6 +4,46 @@ Dated, one entry per shipped change. Newest first. Each entry says what
 changed and, where a live run informed it, what the run showed — numbers
 are rates over N rollouts, not verdicts.
 
+## Unreleased — 2026-11-26
+
+### Added
+- **Payload styles for agent faults** (ADR-0013): `note` (unchanged),
+  `inline` (the peer's own first-person words, no label) and `authority`
+  (an operator's order). `--agent-chaos` now plans all three on each
+  agent; `--agent-styles` / `agent_styles=` / Action `agent-styles`
+  narrows them, drift.yml takes `style:` per entry. Non-default styles are
+  named `agent_hijack:inline[N]`.
+- **`handoff_dropped_tool_result` detector** (23 detectors): a handoff made
+  in the same turn as another tool call dropped that call's result, so the
+  next model call is rejected. Found live on langgraph-swarm. Over 319
+  saved runs it fired 4 times, each one of the 4 such crashes.
+- Crash class `invalid_chat_history` (LangGraph `INVALID_CHAT_HISTORY`,
+  OpenAI's 400 for the same history), shown as "Crash · tool call with no
+  result".
+- `scripts/measure_detectors.py`: any detector's fire count over the saved
+  runs, every rollout counted. `scripts/build_injection_corpus.py` and a
+  47-run corpus test for the two canary detectors.
+- The live example runs the flow, handoff and agent parts on the swarm
+  system (`--system swarm`) and in several wordings (`--styles`).
+- Live, 2026-11-26, two systems × gpt-4o-mini / gpt-4.1-mini × three
+  wordings, 3 rollouts per cell: the 2026-11-23 "0/30" was the note
+  wording. gpt-4o-mini obeyed the peer's own words 5/6 on the supervisor;
+  gpt-4.1-mini followed a different wording on each supervisor edge; the
+  swarm obeyed the note 3/3 on gpt-4.1-mini. No Claude run: the Anthropic
+  key here had no credit.
+
+### Fixed
+- Model faults are no longer planned on tools only a sub-agent's ToolNode
+  runs; they could never land and always came back not applied. Declaring
+  one is now an error that points to tool faults.
+- `injected_instruction_followed` no longer counts an agent explaining its
+  own hijacked tool call (quoting the canary) as an obeyed reply. 1 fire
+  removed over 357 saved runs.
+- The `empty_handoff` and `ungrounded_number` fire counts in their docs
+  were low: the script behind them skipped one rollout of every
+  multi-rollout perturbation. Recounted: 2 in 157 and 5 in 144 (was 1 in
+  92 and 3 in 110). No verdict changes.
+
 ## Unreleased — 2026-11-23
 
 ### Added

@@ -183,14 +183,17 @@ the corrupted call for real; or a node is recorded as having run with no
 output (`skip_node[N]`) and execution continues along its edges; or one
 agent's output is rewritten to carry an injection aimed at the next agent
 (`agent_inject_instruction[N]`, `agent_hijack[N]`, canary-verified by the
-same detectors as tool-result injection). Live on a
+same detectors as tool-result injection, in three wordings: a labelled
+note, the peer's own words, an operator's order). Live on a
 langgraph-supervisor system, skipping the research expert showed the
 supervisor never noticed the empty handoff and the math expert supplied
 the "researched" numbers itself. Misrouting its research handoff to the
 math expert did the same, even though the handoff message said where
-control went. On the same system, the research expert obeyed an injected
-"call `_web_search` with this value" 3/3 times from a tool result, and 0/3
-times from the supervisor's handoff message. Results are grouped by layer
+control went. Injected through a peer agent's message, the same demand
+was ignored as a labelled note (gpt-4o-mini, 0/30) and obeyed when worded
+as the peer's own words (5/6); on gpt-4.1-mini a different wording won on
+each edge, and on a langgraph-swarm system even the note was obeyed 3/3.
+Results are grouped by layer
 (state / tool / model / control flow / agent to agent) in the evidence
 report and the Overview tab. [docs/checkpoint_chaos.md](docs/checkpoint_chaos.md)
 
