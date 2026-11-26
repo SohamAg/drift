@@ -73,6 +73,11 @@ All 4 come from one system, one model and one day, so this shows the
 detector names the failure it was built for, not that it is rare
 elsewhere.
 
+The 4 crashes and 9 clean runs with handoffs (supervisor and swarm) are a
+regression test, `tests/test_handoff_drop_corpus.py`, built by
+`scripts/build_handoff_drop_corpus.py`. Its traces are kept whole: the
+detector reads each root step's state.
+
 ## How to fix — architecture, not runtime
 
 - **Turn off parallel tool calls for agents that can hand off.** With
