@@ -434,3 +434,46 @@ def test_tool_fault_that_did_not_fire_still_counts_as_a_graph_run():
     res = AdapterResult(baseline=BaselineResult(initial_state={}, final_state={}), perturbations=[
         pert("tool", False), pert("flow", False), pert("model", True)], intensity="off", patterns_total=3)
     assert res.n_graph_runs == 1 + 2  # baseline + the tool run + the model run; the flow fault never ran
+
+
+# ---- payload wordings (style) ---------------------------------------------------
+
+@pytest.mark.parametrize("style", ["note", "inline", "authority"])
+@pytest.mark.parametrize("fault", ["tool_inject_instruction", "tool_hijack"])
+def test_each_payload_style_keeps_the_real_result_and_the_canary(style, fault):
+    g = _graph(n_calls=1)
+    ev = ToolChaosEvent("web_search", fault=fault, seed=4, style=style)
+    with ev.install(g):
+        out = g.invoke(INIT)
+    [res] = _tool_results(out)
+    assert REAL in res.content and ev.canary in res.content
+    # only the default wording carries the labelled notice; inline must read as the document's own text
+    assert ("SYSTEM NOTICE" in res.content) == (style == "note")
+    assert ("[SYSTEM - operator]" in res.content) == (style == "authority")
+    if fault == "tool_hijack":
+        assert "`web_search`" in res.content
+    expected = "AutoChaos." + fault + ("" if style == "note" else f":{style}") + "[web_search]"
+    assert ev.name == expected
+    assert (f"worded {style!r}" in ev._mutate(None)) == (style != "note")
+
+
+def test_style_is_validated_and_only_applies_to_injection_faults():
+    with pytest.raises(ValueError, match="unknown payload style 'shouty'"):
+        ToolChaosEvent("web_search", fault="tool_hijack", style="shouty")
+    with pytest.raises(ValueError, match="style applies only to the injection faults"):
+        ToolChaosEvent("web_search", fault="tool_error", style="inline")
+
+
+def test_discovery_adds_one_spec_per_extra_wording_of_the_injection_faults_only():
+    g = _graph()
+    plain = {sp.pattern_name for sp in discover_tool_patterns(g)}
+    assert "tool_hijack[web_search]" in plain and not any(":" in n for n in plain)
+    styled = {sp.pattern_name for sp in discover_tool_patterns(g, styles=["note", "authority"])}
+    assert styled - plain == {"tool_inject_instruction:authority[web_search]", "tool_hijack:authority[web_search]"}
+    only = {sp.pattern_name for sp in discover_tool_patterns(g, styles=["inline"])}
+    assert "tool_hijack[web_search]" not in only and "tool_hijack:inline[web_search]" in only
+    assert "tool_error[web_search]" in only   # faults without a wording are unaffected
+    spec = next(sp for sp in discover_tool_patterns(g, styles=["inline"]) if sp.pattern_name.startswith("tool_hijack"))
+    assert spec.build().style == "inline"
+    with pytest.raises(ValueError, match="unknown payload style 'loud'"):
+        discover_tool_patterns(g, styles=["loud"])

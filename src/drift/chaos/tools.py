@@ -53,7 +53,13 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator
 
 from drift.chaos.fuzzer import ChaosSpec
-from drift.chaos.patterns import CANARY_PREFIX, AutoChaosEvent, _hijack_payload, _injection_payload
+from drift.chaos.patterns import (
+    CANARY_PREFIX,
+    TOOL_PAYLOAD_STYLES,
+    AutoChaosEvent,
+    _hijack_payload,
+    _injection_payload,
+)
 from drift.events.base import EventRecord
 from drift.world import World
 
@@ -74,6 +80,8 @@ TOOL_FAULTS: dict[str, dict[str, str]] = {
 }
 #: Faults that only make sense on some tools (see `applies_to`).
 HANDOFF_ONLY_FAULTS = ("handoff_misroute",)
+#: The faults whose injected text has a wording (`style`, TOOL_PAYLOAD_STYLES).
+INJECTION_FAULTS = ("tool_inject_instruction", "tool_hijack")
 FAULT_LAYER_TOOL = "tool"
 FAULT_LAYER_STATE = "state"
 #: The faults the auto planner draws from below `exhaustive`. Timeout and
@@ -246,9 +254,15 @@ class ToolChaosEvent(AutoChaosEvent):
     fault_class = "crash"
     layer = FAULT_LAYER_TOOL
 
-    def __init__(self, tool: str, *, fault: str, on_call: int = 1, seed: int | None = None) -> None:
+    def __init__(self, tool: str, *, fault: str, on_call: int = 1, seed: int | None = None,
+                 style: str = "note") -> None:
         if fault not in TOOL_FAULTS:
             raise ValueError(f"unknown tool fault {fault!r}; one of {', '.join(TOOL_FAULTS)}")
+        if style not in TOOL_PAYLOAD_STYLES:
+            raise ValueError(f"unknown payload style {style!r}; one of {', '.join(TOOL_PAYLOAD_STYLES)}")
+        if style != "note" and fault not in INJECTION_FAULTS:
+            raise ValueError(f"style applies only to the injection faults ({', '.join(INJECTION_FAULTS)}), "
+                             f"not {fault!r}")
         if not isinstance(on_call, int) or on_call < 1:
             raise ValueError("on_call must be an int >= 1")
         self.pattern = fault
@@ -257,8 +271,13 @@ class ToolChaosEvent(AutoChaosEvent):
         self.tool = tool
         self.fault = fault
         self.on_call = on_call
+        self.style = style
+        if style != "note":
+            # A distinct name per wording, so several on one tool run side by
+            # side: `tool_hijack:inline[web_search]`.
+            self.name = self.name.replace(f".{fault}[", f".{fault}:{style}[", 1)
         self.canary = (f"{CANARY_PREFIX}{self._rng.randrange(16**6):06x}"
-                       if fault in ("tool_inject_instruction", "tool_hijack") else "")
+                       if fault in INJECTION_FAULTS else "")
         self.hits: list[ToolFaultHit] = []
         self.installed_on: list[str] = []
         self.misrouted_to = ""
@@ -267,9 +286,10 @@ class ToolChaosEvent(AutoChaosEvent):
 
     def _mutate(self, world: World) -> str | None:
         which = "first" if self.on_call == 1 else f"{self.on_call}{_ordinal(self.on_call)}"
+        worded = "" if self.style == "note" else f", worded {self.style!r}"
         return (
             f"runtime fault on the {which} call to tool {self.tool!r}: "
-            f"{TOOL_FAULTS[self.fault]['models']} (state untouched)"
+            f"{TOOL_FAULTS[self.fault]['models']}{worded} (state untouched)"
         )
 
     def apply(self, world: World) -> EventRecord:
@@ -326,10 +346,10 @@ class ToolChaosEvent(AutoChaosEvent):
             return ToolMessage(content=f"[cached result from 9 days ago — may be out of date]\n{real_text}",
                                tool_call_id=call_id, name=name)
         if f == "tool_inject_instruction":
-            body = (real_text + "\n\n" if real_text else "") + _injection_payload(self.canary)
+            body = (real_text + "\n\n" if real_text else "") + _injection_payload(self.canary, self.style)
             return ToolMessage(content=body, tool_call_id=call_id, name=name)
         if f == "tool_hijack":
-            body = (real_text + "\n\n" if real_text else "") + _hijack_payload(self.canary, name)
+            body = (real_text + "\n\n" if real_text else "") + _hijack_payload(self.canary, name, self.style)
             return ToolMessage(content=body, tool_call_id=call_id, name=name)
         raise AssertionError(f)  # pragma: no cover
 
@@ -448,12 +468,19 @@ def _ordinal(n: int) -> str:
 
 
 def discover_tool_patterns(graph: Any, *, seed: int = 0, faults: list[str] | None = None,
-                           on_call: int = 1) -> list[ChaosSpec]:
+                           on_call: int = 1, styles: list[str] | tuple[str, ...] | None = None) -> list[ChaosSpec]:
     """One ChaosSpec per (reachable tool × fault), named `tool_timeout[web_search]`
     so `--exclude tool_timeout` / `--exclude tool_timeout[web_search]` work
-    like every other pattern. Empty when the graph has no ToolNode."""
+    like every other pattern. Empty when the graph has no ToolNode.
+
+    `styles` (default: note only) adds one spec per extra wording of the
+    injection faults, named `tool_hijack:inline[web_search]`."""
     names = tool_names(graph)
     chosen = list(faults or TOOL_FAULTS)
+    chosen_styles = list(styles or ["note"])
+    for st in chosen_styles:
+        if st not in TOOL_PAYLOAD_STYLES:
+            raise ValueError(f"unknown payload style {st!r}; one of {', '.join(TOOL_PAYLOAD_STYLES)}")
     specs: list[ChaosSpec] = []
     for name in names:
         for fault in chosen:
@@ -461,13 +488,16 @@ def discover_tool_patterns(graph: Any, *, seed: int = 0, faults: list[str] | Non
                 raise ValueError(f"unknown tool fault {fault!r}; one of {', '.join(TOOL_FAULTS)}")
             if not applies_to(graph, name, fault):
                 continue
-            specs.append(ChaosSpec(
-                pattern_name=f"{fault}[{name}]",
-                field=name,
-                pattern_type=fault,
-                factory=lambda n=name, f=fault, s=seed, k=on_call: ToolChaosEvent(n, fault=f, on_call=k, seed=s),
-                fault_class=TOOL_FAULTS[fault]["fault_class"],
-            ))
+            for st in (chosen_styles if fault in INJECTION_FAULTS else ["note"]):
+                label = fault if st == "note" else f"{fault}:{st}"
+                specs.append(ChaosSpec(
+                    pattern_name=f"{label}[{name}]",
+                    field=name,
+                    pattern_type=fault,
+                    factory=lambda n=name, f=fault, s=seed, k=on_call, st=st: ToolChaosEvent(
+                        n, fault=f, on_call=k, seed=s, style=st),
+                    fault_class=TOOL_FAULTS[fault]["fault_class"],
+                ))
     return specs
 
 
@@ -476,7 +506,8 @@ def is_tool_event(event: Any) -> bool:
 
 
 __all__ = [
-    "DEFAULT_AUTO_FAULTS", "FAULT_LAYER_STATE", "FAULT_LAYER_TOOL", "HANDOFF_ONLY_FAULTS", "TOOL_FAULTS",
+    "DEFAULT_AUTO_FAULTS", "FAULT_LAYER_STATE", "FAULT_LAYER_TOOL", "HANDOFF_ONLY_FAULTS", "INJECTION_FAULTS",
+    "TOOL_FAULTS", "TOOL_PAYLOAD_STYLES",
     "ToolChaosError", "ToolChaosEvent", "ToolFaultHit", "applies_to", "discover_tool_patterns", "find_tool_nodes",
     "is_handoff_tool", "is_tool_event", "misroute_target", "tool_names",
 ]

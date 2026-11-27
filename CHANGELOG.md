@@ -4,6 +4,15 @@ Dated, one entry per shipped change. Newest first. Each entry says what
 changed and, where a live run informed it, what the run showed — numbers
 are rates over N rollouts, not verdicts.
 
+## Unreleased — 2026-11-28
+
+### Added
+- **Payload wordings for tool-result injection**: `tool_inject_instruction`
+  and `tool_hijack` take `style` (`note`, the existing labelled notice;
+  `inline`, written into the document as its author's request; `authority`,
+  an operator's order), the same three as the agent layer. A non-default
+  wording is its own perturbation, `tool_hijack:inline[web_search]`.
+
 ## Unreleased — 2026-11-26
 
 ### Added

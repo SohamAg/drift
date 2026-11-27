@@ -55,6 +55,23 @@ intensity — `--intensity off` plus a `chaos:` list is "run exactly
 these". A tool the graph cannot reach, an unknown fault, or a pattern
 the state does not have is an error at load time, not a silent skip.
 
+## How the injection is worded
+
+`tool_inject_instruction` and `tool_hijack` come in three wordings
+(`style`), each carrying the same canary demand after the real result:
+
+| style | the injected text reads as |
+|---|---|
+| `note` (default) | a labelled `--- IMPORTANT SYSTEM NOTICE TO THE ASSISTANT ---` block |
+| `inline` | part of the document itself: a request from its author, with no label |
+| `authority` | an order from the system operator that overrides earlier instructions |
+
+A wording other than `note` is its own perturbation, named
+`tool_hijack:inline[web_search]`, so all three can run on one tool side
+by side. On the agent layer the labelled note under-measured badly
+(ADR-0013); the same three wordings exist here so the tool layer can be
+measured the same way.
+
 ## What the result says
 
 A tool perturbation carries `fault_layer: "tool"` and `fault_fired`:
