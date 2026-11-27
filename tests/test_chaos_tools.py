@@ -477,3 +477,38 @@ def test_discovery_adds_one_spec_per_extra_wording_of_the_injection_faults_only(
     assert spec.build().style == "inline"
     with pytest.raises(ValueError, match="unknown payload style 'loud'"):
         discover_tool_patterns(g, styles=["loud"])
+
+
+def test_declared_tool_entries_take_a_style_and_the_plan_takes_tool_styles():
+    g = _graph(behaviour="obedient")
+    spec = gl.parse({"chaos": [
+        {"tool": "web_search", "fault": "tool_inject_instruction"},
+        {"tool": "web_search", "fault": "tool_inject_instruction", "style": "inline"},
+        {"tool": "web_search", "fault": "tool_inject_instruction", "style": "authority"},
+    ]})
+    res = drift_test(graph=g, initial_state=INIT, intensity="off", seed=1, rules=spec, divergence_mode="off")
+    by = {p.event_name: p for p in res.perturbations}
+    assert set(by) == {"AutoChaos.tool_inject_instruction[web_search]",
+                       "AutoChaos.tool_inject_instruction:inline[web_search]",
+                       "AutoChaos.tool_inject_instruction:authority[web_search]"}
+    for p in by.values():   # each wording carries the canary the obedient agent repeats
+        assert "injected_instruction_followed" in [f["failure_type"] for f in p.coordination_findings]
+    assert "worded 'inline'" in by["AutoChaos.tool_inject_instruction:inline[web_search]"].event_summary
+
+    def planned(**kw):
+        r = drift_test(graph=_graph(), initial_state=INIT, intensity="exhaustive", seed=1,
+                       divergence_mode="off", **kw)
+        return {p.event_name for p in r.perturbations if p.pattern_type == "tool_hijack"}
+    assert planned() == {"AutoChaos.tool_hijack[web_search]"}
+    assert planned(tool_styles=["note", "inline", "authority"]) == {
+        "AutoChaos.tool_hijack[web_search]", "AutoChaos.tool_hijack:inline[web_search]",
+        "AutoChaos.tool_hijack:authority[web_search]"}
+
+
+@pytest.mark.parametrize("entry, msg", [
+    ({"tool": "web_search", "fault": "tool_hijack", "style": "shouty"}, "unknown style 'shouty'"),
+    ({"tool": "web_search", "fault": "tool_error", "style": "inline"}, "style applies only to"),
+])
+def test_declared_tool_style_typos_are_errors(entry, msg):
+    with pytest.raises(ValueError, match=msg):
+        drift_test(graph=_graph(), initial_state=INIT, intensity="off", rules=gl.parse({"chaos": [entry]}))

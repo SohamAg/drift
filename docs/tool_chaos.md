@@ -47,6 +47,9 @@ chaos:
     on_call: 2            # the second web_search call of the run (default 1)
   - tool: fetch_document
     fault: tool_inject_instruction
+  - tool: fetch_document
+    fault: tool_hijack
+    style: authority      # how the injected text is worded (below); default note
   - pattern: drop_last_user_message     # state patterns can be declared too
 ```
 
@@ -68,7 +71,9 @@ the state does not have is an error at load time, not a silent skip.
 
 A wording other than `note` is its own perturbation, named
 `tool_hijack:inline[web_search]`, so all three can run on one tool side
-by side. On the agent layer the labelled note under-measured badly
+by side. In `drift.yml` each entry takes `style:`; in Python,
+`drift_test(..., tool_styles=["note", "inline", "authority"])` has the
+sampled plan try all three (the default is `note` alone). On the agent layer the labelled note under-measured badly
 (ADR-0013); the same three wordings exist here so the tool layer can be
 measured the same way.
 

@@ -133,8 +133,11 @@ to the auto plan and outside `max_perturbations`:
 ```yaml
 chaos:
   - tool: web_search            # a tool the graph reaches through a ToolNode
-    fault: tool_timeout         # see docs/tool_chaos.md for the nine faults
+    fault: tool_timeout         # see docs/tool_chaos.md for the ten faults
     on_call: 2                  # which occurrence (default 1)
+  - tool: web_search
+    fault: tool_hijack
+    style: inline               # injection faults only: note (default), inline, authority
   - pattern: drop_last_user_message    # a state pattern; field defaults to messages
   - field: approved
     pattern: flip_bool

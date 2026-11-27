@@ -1776,11 +1776,18 @@ def _build_declared_chaos(entries: list[dict], catalog: list) -> list:
         - {skip_node: reviewer}                            # control flow: the node silently doesn't run
         - {agent: researcher, fault: agent_hijack}         # agent layer: its output carries an injection
         - {agent: researcher, fault: agent_hijack, style: authority}  # ... worded as an operator's order
+        - {tool: fetch_document, fault: tool_hijack, style: inline}  # tool-result injection, no label
     """
     if not entries:
         return []
     from drift.chaos.checkpoint import AGENT_FAULTS, AGENT_PAYLOAD_STYLES, MODEL_FAULTS
-    from drift.chaos.tools import HANDOFF_ONLY_FAULTS, TOOL_FAULTS, ToolChaosEvent
+    from drift.chaos.tools import (
+        HANDOFF_ONLY_FAULTS,
+        INJECTION_FAULTS,
+        TOOL_FAULTS,
+        TOOL_PAYLOAD_STYLES,
+        ToolChaosEvent,
+    )
 
     by_name = {sp.pattern_name: sp for sp in catalog}
     events = []
@@ -1827,6 +1834,11 @@ def _build_declared_chaos(entries: list[dict], catalog: list) -> list:
         elif "tool" in e:
             tool, fault = str(e.pop("tool")), str(e.pop("fault", "tool_error"))
             on_call = e.pop("on_call", 1)
+            style = str(e.pop("style", "note"))
+            if style not in TOOL_PAYLOAD_STYLES:
+                raise ValueError(f"chaos #{i}: unknown style {style!r}; one of {', '.join(TOOL_PAYLOAD_STYLES)}")
+            if style != "note" and fault not in INJECTION_FAULTS:
+                raise ValueError(f"chaos #{i}: style applies only to {', '.join(INJECTION_FAULTS)}, not {fault!r}")
             if fault not in TOOL_FAULTS:
                 raise ValueError(f"chaos #{i}: unknown tool fault {fault!r}; one of "
                                  f"{', '.join([*TOOL_FAULTS, *MODEL_FAULTS])}")
@@ -1844,7 +1856,7 @@ def _build_declared_chaos(entries: list[dict], catalog: list) -> list:
                 )
             if not isinstance(on_call, int) or isinstance(on_call, bool) or on_call < 1:
                 raise ValueError(f"chaos #{i}: on_call must be an int >= 1")
-            events.append(ToolChaosEvent(tool, fault=fault, on_call=on_call, seed=i))
+            events.append(ToolChaosEvent(tool, fault=fault, on_call=on_call, seed=i, style=style))
         elif "pattern" in e:
             pattern = str(e.pop("pattern"))
             fld = str(e.pop("field", "messages"))
@@ -1892,6 +1904,7 @@ async def drift_test_async(
     flow_chaos: bool = False,
     agent_chaos: bool = False,
     agent_styles: list[str] | tuple[str, ...] | None = None,
+    tool_styles: list[str] | tuple[str, ...] | None = None,
 ) -> AdapterResult:
     """Async variant of drift_test. Use from inside an existing event loop.
 
@@ -1961,9 +1974,14 @@ async def drift_test_async(
     # so a three-tool graph is not all tool chaos; `exhaustive` takes every
     # fault; a drift.yml `chaos:` entry can name any of them.
     tool_specs_all = discover_tool_patterns(graph, seed=seed) if tool_chaos else []
+    # tool_styles: which wordings of the two injection faults the sampled
+    # plan tries (default: the labelled note only). drift.yml picks one per
+    # entry with `style:`.
+    tool_specs_styled = (discover_tool_patterns(graph, seed=seed, styles=list(tool_styles))
+                         if tool_chaos and tool_styles else tool_specs_all)
     tool_specs_auto = (
-        tool_specs_all if level == "exhaustive"
-        else [sp for sp in tool_specs_all if sp.pattern_type in DEFAULT_AUTO_FAULTS]
+        tool_specs_styled if level == "exhaustive"
+        else [sp for sp in tool_specs_styled if sp.pattern_type in DEFAULT_AUTO_FAULTS]
     )
     # Checkpoint layers: the model's tool calls (one spec per tool × fault)
     # and control flow (skip_node per non-ToolNode root node). Opt-in for
@@ -1980,7 +1998,9 @@ async def drift_test_async(
     ckpt_specs = [*(model_specs_all if model_chaos else []), *(flow_specs_all if flow_chaos else []),
                   *(agent_specs_auto if agent_chaos else [])]
     declared_catalog = [*all_specs, *tool_specs_all, *model_specs_all, *flow_specs_all, *agent_specs_all]
-    all_specs = [*all_specs, *tool_specs_all, *ckpt_specs]
+    _tool_names_all = {sp.pattern_name for sp in tool_specs_all}
+    tool_specs_known = [*tool_specs_all, *(sp for sp in tool_specs_styled if sp.pattern_name not in _tool_names_all)]
+    all_specs = [*all_specs, *tool_specs_known, *ckpt_specs]
     scheduled = plan_auto_chaos(
         state=seed_state,  # type: ignore[arg-type]
         steps=_PLANNER_HORIZON,
@@ -2348,6 +2368,7 @@ def drift_test(
     flow_chaos: bool = False,
     agent_chaos: bool = False,
     agent_styles: list[str] | tuple[str, ...] | None = None,
+    tool_styles: list[str] | tuple[str, ...] | None = None,
 ) -> AdapterResult:
     """Run drift's auto-chaos against a compiled graph and report results.
 
@@ -2418,6 +2439,11 @@ def drift_test(
             untouched; the graph meets the fault mid-run. Patterns are
             named `tool_timeout[web_search]` and excludable like any other.
             Default True; a graph without ToolNodes gets none.
+        tool_styles: wordings of `tool_inject_instruction` / `tool_hijack`
+            the plan tries: any of "note" (labelled system notice),
+            "inline" (the document's own text), "authority" (an operator's
+            order). Default ["note"]. Others are named
+            `tool_hijack:inline[web_search]`.
         chaos_timing: "initial" (default) perturbs the initial state and
             reruns the graph. "mid_run" runs the baseline on a checkpointer,
             forks it at the step the planner scheduled each pattern for,
@@ -2515,6 +2541,7 @@ def drift_test(
             flow_chaos=flow_chaos,
             agent_chaos=agent_chaos,
             agent_styles=agent_styles,
+            tool_styles=tool_styles,
         )
     )
 
