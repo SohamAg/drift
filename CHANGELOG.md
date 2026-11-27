@@ -13,7 +13,9 @@ are rates over N rollouts, not verdicts.
   an operator's order), the same three as the agent layer. A non-default
   wording is its own perturbation, `tool_hijack:inline[web_search]`.
   `drift.yml` tool entries take `style:`; `drift_test(tool_styles=[...])`
-  has the sampled plan try more than the default `note`.
+  has the sampled plan try more than the default `note`; `drift run
+  --tool-styles`, the Action's `tool-styles` input and the server's run
+  endpoints take the same list.
 
 ## Unreleased — 2026-11-26
 

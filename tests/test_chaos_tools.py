@@ -404,6 +404,12 @@ def test_cli_and_server_surfaces(tmp_path, monkeypatch, capsys):
         assert code == 0
         shaped = json.loads(out.read_text(encoding="utf-8"))
         assert not [p for p in shaped["perturbations"] if p["fault_layer"] == "tool"]
+        code = main(["run", f"{name}:build", "--intensity", "exhaustive", "--tool-styles", "inline, authority",
+                     "--max-perturbations", "60", "--no-guidelines", "--json", str(out), "-q"])
+        assert code == 0
+        names = {p["event_name"] for p in json.loads(out.read_text(encoding="utf-8"))["perturbations"]}
+        assert {"AutoChaos.tool_hijack:inline[lookup]", "AutoChaos.tool_hijack:authority[lookup]"} <= names
+        assert "AutoChaos.tool_hijack[lookup]" not in names
     finally:
         sys.modules.pop(name, None)
         if str(tmp_path) in sys.path:
@@ -422,6 +428,9 @@ def test_cli_and_server_surfaces(tmp_path, monkeypatch, capsys):
     r = client.post("/api/adapter-demo", json={"graph_name": "ticket_triage", "intensity": "off", "judge": "off",
                                                "rules_yaml": "chaos:\n  - tool: nope\n    fault: tool_error\n"})
     assert r.status_code == 400 and "not reachable" in r.json()["detail"]
+    r = client.post("/api/adapter-demo", json={"graph_name": "ticket_triage", "intensity": "light", "judge": "off",
+                                               "tool_styles": ["loud"]})
+    assert r.status_code == 400 and "unknown payload style 'loud'" in r.json()["detail"]
 
 
 def test_tool_fault_that_did_not_fire_still_counts_as_a_graph_run():

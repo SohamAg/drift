@@ -49,6 +49,10 @@ inputs:
     description: "With agent-chaos: payload wordings to try on each agent, comma-separated (note, inline, authority). Empty = note."
     required: false
     default: ""
+  tool-styles:
+    description: "Wordings of the tool-result injection faults to try, comma-separated (note, inline, authority). Empty = note."
+    required: false
+    default: ""
   seed:
     description: "Chaos seed. Keep it fixed so --against can match perturbations by name."
     required: false
@@ -131,6 +135,7 @@ runs:
         IN_FLOW: ${{ inputs.flow-chaos }}
         IN_AGENT: ${{ inputs.agent-chaos }}
         IN_AGENT_STYLES: ${{ inputs.agent-styles }}
+        IN_TOOL_STYLES: ${{ inputs.tool-styles }}
         IN_ARGS: ${{ inputs.args }}
         IN_JSON: ${{ inputs.results-path }}
         IN_JUNIT: ${{ inputs.junit-path }}
@@ -146,6 +151,7 @@ runs:
         [ "$IN_FLOW" = "true" ] && cmd+=(--flow-chaos)
         [ "$IN_AGENT" = "true" ] && cmd+=(--agent-chaos)
         [ -n "$IN_AGENT_STYLES" ] && cmd+=(--agent-styles "$IN_AGENT_STYLES")
+        [ -n "$IN_TOOL_STYLES" ] && cmd+=(--tool-styles "$IN_TOOL_STYLES")
         # shellcheck disable=SC2206  # word-splitting of free-form args is intended
         [ -n "$IN_ARGS" ] && cmd+=($IN_ARGS)
         echo "::group::${cmd[*]}"

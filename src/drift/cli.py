@@ -207,6 +207,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             flow_chaos=args.flow_chaos,
             agent_chaos=args.agent_chaos,
             agent_styles=[x.strip() for x in args.agent_styles.split(",") if x.strip()] if args.agent_styles else None,
+            tool_styles=[x.strip() for x in args.tool_styles.split(",") if x.strip()] if args.tool_styles else None,
         )
     except (TypeError, ValueError) as e:
         raise SystemExit(f"drift_test: {e}")
@@ -579,6 +580,9 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("--agent-styles", default=None, metavar="STYLES",
                        help="with --agent-chaos: payload wordings to try on each agent, comma-separated: "
                             "note, inline, authority (default: note)")
+    run_p.add_argument("--tool-styles", default=None, metavar="STYLES",
+                       help="wordings of the tool-result injection faults (tool_inject_instruction, "
+                            "tool_hijack) to try, comma-separated: note, inline, authority (default: note)")
     run_p.add_argument("--timing", dest="chaos_timing", choices=("initial", "mid_run"), default="initial",
                        help="where state patterns land: perturb the initial state (default) or fork the "
                             "baseline at the scheduled step and apply the pattern mid-run")
