@@ -16,6 +16,10 @@ are rates over N rollouts, not verdicts.
   has the sampled plan try more than the default `note`; `drift run
   --tool-styles`, the Action's `tool-styles` input and the server's run
   endpoints take the same list.
+- The live tool-fault example (`run_drift_on_tool_faults.py`) runs on
+  Claude models, on the supervisor system (`--system supervisor`: the
+  fault lands inside research_expert's own call) and with `--styles`; its
+  saved runs carry the model in their name.
 - Corpus test for `silent_tool_failure` (ADR-0011): 24 saved runs, 16
   fires read by hand, plus labelled negatives (hijacked calls, retries).
 
