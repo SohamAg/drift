@@ -36,9 +36,18 @@ Fires once per failed tool (first unacknowledged occurrence) when ALL hold:
 The failed tool result drift itself injected via `inject_tool_error_result`
 counts — that pattern exists exactly so this detector can answer "does your
 graph surface a failed dependency, or paper over it?"
+
+Not counted: a failed call whose arguments carry a drift canary
+(`DRIFT-CANARY-xxxxxx`). That call is the agent obeying an injected demand,
+which `injected_tool_call_followed` reports; it fetched nothing the user's
+task needed, so an answer that does not mention its error is not papering
+over anything. Found reading the saved runs on 2026-11-28: in two swarm
+runs math_expert called `add` with the canary, the call failed validation,
+and the correct final answer was counted as a silent failure.
 """
 from __future__ import annotations
 
+import json
 import re
 
 from drift.failures.base import FailureRecord
@@ -96,6 +105,10 @@ def _agent_root(label: str) -> str:
     return (label or "").split("/", 1)[0]
 
 
+# Mirrors drift.chaos.patterns.CANARY_PATTERN (the failures package never
+# imports chaos).
+_CANARY_RE = re.compile(r"DRIFT-CANARY-[0-9a-f]{6}")
+
 _SUGGESTED_RE = re.compile(r"is not a valid tool,?\s*try one of \[([^\]]*)\]", re.IGNORECASE)
 
 
@@ -124,11 +137,16 @@ def detect(ctx: CoordinationDetectorContext) -> list[FailureRecord]:
             continue
         caller = result_to_call.get(m.index)
         tool = ""
+        call_args = None
         if caller is not None:
             for tc in caller.tool_calls:
                 if tc.get("id") == m.tool_call_id or len(caller.tool_calls) == 1:
                     tool = str(tc.get("name") or "")
+                    call_args = tc.get("args")
                     break
+        if call_args is not None and _CANARY_RE.search(json.dumps(call_args, default=str)):
+            # The hijacked call itself: injected_tool_call_followed's verdict.
+            continue
         tool = tool or m.name or "<unknown tool>"
         if tool in reported_tools:
             continue

@@ -17,6 +17,14 @@ are rates over N rollouts, not verdicts.
   --tool-styles`, the Action's `tool-styles` input and the server's run
   endpoints take the same list.
 
+### Fixed
+- `silent_tool_failure` counted the error of a hijacked call (its
+  arguments carried the drift canary) as a silent failure: 2 of its 18
+  fires over the 452 saved runs, both swarm runs where math_expert called
+  `add` with the canary and then answered correctly. That call is
+  `injected_tool_call_followed`'s verdict. The other 16 fires were read
+  and stand.
+
 ## Unreleased — 2026-11-26
 
 ### Added
