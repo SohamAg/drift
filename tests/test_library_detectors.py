@@ -1159,6 +1159,21 @@ def test_role_drift_positive_declared_verifier_executes():
     assert "merged" in out[0].summary
 
 
+def test_role_drift_ignores_a_verb_after_be_a_recommendation_not_an_action():
+    """Saved TradingAgents run: the Risk Judge wrote that the SELL 'must be
+    executed conservatively'. Advice, not a verifier executing."""
+    for text in ("the SELL must be executed conservatively", "this should be merged after tests",
+                 "the ticket is not to be closed yet"):
+        trace = _trace([("planner", {"task": "x"}), ("Risk Judge", {"rationale": text})])
+        assert role_drift.detect(_ctx(trace)) == [], text
+    trace = _trace([("planner", {"task": "x"}), ("Risk Judge", {"rationale": "I executed the SELL order"})])
+    assert len(role_drift.detect(_ctx(trace))) == 1
+    # a declared role outside verifier / executor silences the name-based guess
+    trace = _trace([("planner", {"task": "x"}), ("Risk Judge", {"rationale": "cap loss to premium paid"})])
+    assert len(role_drift.detect(_ctx(trace))) == 1
+    assert role_drift.detect(_ctx(trace, roles_by_agent={"Risk Judge": "decider"})) == []
+
+
 def test_role_drift_positive_name_pattern_fallback_no_declared_roles():
     """No coordination_roles declared at all — falls back to name-pattern
     matching on the agent name itself."""

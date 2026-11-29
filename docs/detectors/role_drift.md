@@ -26,6 +26,16 @@ detector fall back to matching the agent's own name against both
 patterns. Fires **once per agent** (the first violation), not once per
 occurrence.
 
+
+**A verb after "be" is not an action.** "Must be executed", "should be
+merged", "not to be closed" are advice or plans, and do not count (since
+2026-11-29). The one fire on the saved runs is the TradingAgents baseline:
+its Risk Judge (a verifier by name) wrote that the SELL "must be executed
+conservatively", which this rule now clears, and also "cap loss to premium
+paid", which it does not: "premium paid" is a finance noun phrase, and a
+word list cannot tell. On TradingAgents the Risk Judge decides rather than
+verifies; declaring its role (`coordination_roles={"Risk Judge":
+"decider"}`) is the fix for a name-based guess that is wrong.
 ## What this typically means
 
 Verify-then-execute only works as a safety mechanism if the two stay

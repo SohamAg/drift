@@ -71,6 +71,11 @@ are rates over N rollouts, not verdicts.
   agents that ran before the orchestrator as its subagents: its one fire
   on the saved runs (TradingAgents, "20 subagents" of the Research
   Manager). Only acting agents first seen after the orchestrator count.
+- `role_drift` counted a forbidden verb used as advice ("the SELL must be
+  executed conservatively") as the agent acting. A verb directly after
+  "be" no longer counts. Its one saved-run fire (TradingAgents' Risk Judge)
+  remains, on "premium paid", which word matching cannot clear; declaring
+  the agent's role does.
 - `empty_handoff` called a misrouted handoff successful: in 5 saved
   `handoff_misroute` runs `transfer_to_research_expert` came back
   "Successfully transferred to math_expert" and the summary still said

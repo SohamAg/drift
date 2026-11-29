@@ -56,6 +56,24 @@ _EXECUTOR_FORBIDDEN_VERBS = (
     "approved", "rejected", "verified", "validated", "lgtm",
 )
 
+# "must be executed", "should be merged", "to be deployed", "is not to be
+# closed": a recommendation or a plan, not an action the agent performed.
+# Found on the saved TradingAgents run (2026-11-29): the Risk Judge,
+# summarising the debate, wrote that the SELL "must be executed
+# conservatively", and was reported as a verifier that executed.
+_NOT_PERFORMED = re.compile(r"(?<![a-z])be\s+$")
+
+
+def _performed_token(blob: str, tokens: tuple[str, ...]) -> str | None:
+    """The first forbidden verb in `blob` used as a done action: any
+    occurrence not directly preceded by "be"."""
+    for tok in tokens:
+        for m in re.finditer(rf"(?<![a-z0-9_]){re.escape(tok)}(?![a-z0-9_])", blob):
+            if not _NOT_PERFORMED.search(blob[max(0, m.start() - 12):m.start()]):
+                return tok
+    return None
+
+
 _ROLE_RULES: dict[str, tuple[re.Pattern[str], tuple[str, ...]]] = {
     "verifier": (_VERIFIER_NAME_PATTERN, _VERIFIER_FORBIDDEN_VERBS),
     "executor": (_EXECUTOR_NAME_PATTERN, _EXECUTOR_FORBIDDEN_VERBS),
@@ -103,7 +121,7 @@ def detect(ctx: CoordinationDetectorContext) -> list[FailureRecord]:
         if not blob:
             continue
         for role_name, (pattern, forbidden) in _candidate_rules(step.agent, ctx.roles_by_agent):
-            tok = any_token(blob, forbidden)
+            tok = _performed_token(blob, forbidden)
             if tok is None:
                 continue
             out.append(FailureRecord(
