@@ -29,3 +29,10 @@ def test_final_answer_reads_a_claude_block_list():
                                    {"type": "text", "text": "Paris."}]},
     ]}
     assert mod._final(state) == "Paris."
+
+
+def test_model_flow_script_takes_a_question():
+    script = SCRIPT.parent / "run_drift_on_model_flow_faults.py"
+    out = subprocess.run([sys.executable, str(script), "--help"], capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, out.stderr
+    assert "--question QUESTION" in out.stdout and "_q2" in out.stdout

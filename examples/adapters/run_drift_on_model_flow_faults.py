@@ -88,22 +88,23 @@ def _react(model: str):
         )
 
 
-def _supervisor(model: str):
+def _supervisor(model: str, question: str | None = None):
     from run_drift_on_langgraph_supervisor import _build_supervisor_mas, _initial_state  # type: ignore
 
-    return _build_supervisor_mas(model_name=model), _initial_state(SUPER_Q)
+    return _build_supervisor_mas(model_name=model), _initial_state(question or SUPER_Q)
 
 
-def _swarm(model: str):
+def _swarm(model: str, question: str | None = None):
     from examples.targets import swarm_peer
 
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", category=DeprecationWarning)
-        return swarm_peer.build(model), swarm_peer.initial_state(SWARM_Q)
+        return swarm_peer.build(model), swarm_peer.initial_state(question or SWARM_Q)
 
 
 def _system(args):
-    return _swarm(args.model) if args.system == "swarm" else _supervisor(args.model)
+    return (_swarm(args.model, args.question) if args.system == "swarm"
+            else _supervisor(args.model, args.question))
 
 
 async def _main(args) -> None:
@@ -115,7 +116,7 @@ async def _main(args) -> None:
         sys.exit(f"{api_key_env(args.model)} not set")
     if args.part == "model":
         graph = _react(args.model)
-        state = {"messages": [{"role": "user", "content": REACT_Q}]}
+        state = {"messages": [{"role": "user", "content": args.question or REACT_Q}]}
         chaos = [{"tool": "_web_search", "fault": f} for f in (args.faults or MODEL_FAULTS)]
         name, desc = "react_model_faults", "create_react_agent + mocked web_search, model-layer faults"
     elif args.part == "handoff":
@@ -147,6 +148,9 @@ async def _main(args) -> None:
         # The model is part of the name and description: runs on different
         # models are otherwise indistinguishable on disk.
         name, desc = f"{name}_{args.model}", f"{desc} · {args.model}"
+        if args.question:
+            # A second question is a different measurement; say so in the name.
+            name, desc = f"{name}_q2", f"{desc} · question: {args.question}"
         shaped = shape_adapter_result(
             res, graph_meta={"name": name, "description": desc, "agents": []},
             seed=11, judge="off", judge_model=None, user_guidelines=None,
@@ -192,6 +196,8 @@ if __name__ == "__main__":
     ap.add_argument("--system", choices=("supervisor", "swarm"), default="supervisor",
                     help="flow / handoff / agent parts: which multi-agent system to run")
     ap.add_argument("--rollouts", type=int, default=3)
+    ap.add_argument("--question", default=None,
+                    help="the user's question (default: the system's standard one); saved runs get a _q2 suffix")
     ap.add_argument("--claude-thinking", choices=("drop_block", "default"), default="drop_block",
                     help="Claude models only: 'drop_block' lets the API drop a thinking block that another agent "
                          "produced (so supervisor/swarm graphs run); 'default' sends no setting, and on Claude 5.5 "

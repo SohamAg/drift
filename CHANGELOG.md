@@ -25,6 +25,9 @@ are rates over N rollouts, not verdicts.
   Claude models, on the supervisor system (`--system supervisor`: the
   fault lands inside research_expert's own call) and with `--styles`; its
   saved runs carry the model in their name.
+- `run_drift_on_model_flow_faults.py --question "..."` asks the system
+  another question; its saved runs get a `_q2` suffix and the question in
+  their description.
 - Corpus test for `silent_tool_failure` (ADR-0011): 24 saved runs, 16
   fires read by hand, plus labelled negatives (hijacked calls, retries).
 - Corpus test for `duplicate_tool_call`: 19 saved runs, all 9 fires read
