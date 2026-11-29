@@ -34,7 +34,11 @@ the supervisor system. In the misroute runs the supervisor asked for
 research_expert, the handoff result said math_expert, math_expert
 produced populations from its own knowledge, and the supervisor reported
 them. The failure is real; until 2026-11-29 the summary called those
-handoffs successful, which misread the trace.
+handoffs successful, which misread the trace. A corpus of these runs, with
+negatives where the agent handed to did answer (supervisor and swarm,
+OpenAI and Claude), is a regression test
+(`tests/test_empty_handoff_corpus.py`, built by
+`scripts/build_empty_handoff_corpus.py`).
 
 ## What this typically means
 
