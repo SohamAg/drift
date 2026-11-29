@@ -75,6 +75,10 @@ are rates over N rollouts, not verdicts.
   "Successfully transferred to math_expert" and the summary still said
   the handoff to research_expert succeeded. It now names where the result
   said control went.
+- The web UI's `app.js` did not parse since 2026-11-26: the new crash
+  label 'Crash · another agent's thinking block' put an apostrophe inside
+  a single-quoted string, so the dashboard loaded no script. Fixed, and a
+  test now runs `node --check` on the UI scripts.
 - The example helper `chat_model()` sent `temperature=0` to Claude, which
   the API rejects while thinking is on (400): every run of the react
   example on Claude Haiku 5.5 crashed before drift did anything. The

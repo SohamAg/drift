@@ -1211,7 +1211,7 @@
         : p.crash_class === 'invalid_chat_history'
           ? 'Crash · tool call with no result'
           : p.crash_class === 'thinking_binding'
-            ? 'Crash · another agent's thinking block'
+            ? 'Crash · another agent’s thinking block'
             : `Crash · ${p.error_type}`;
       detail = p.error;
     } else if (p.diverged) {
@@ -1382,7 +1382,7 @@
       const label = r.crashed
         ? (r.crash_class === 'recursion_limit' ? 'Crash · recursion limit'
           : r.crash_class === 'invalid_chat_history' ? 'Crash · tool call with no result'
-          : r.crash_class === 'thinking_binding' ? 'Crash · another agent's thinking block' : `Crash · ${r.error_type}`)
+          : r.crash_class === 'thinking_binding' ? 'Crash · another agent’s thinking block' : `Crash · ${r.error_type}`)
         : r.diverged ? 'Diverge' : 'Unchanged';
       const types = [...new Set((r.coordination_findings || []).map(f => f.failure_type))];
       const head = el('div', { class: 'rollout-head' }, [
