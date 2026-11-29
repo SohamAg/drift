@@ -32,6 +32,19 @@ minus initial-state messages, consistently. Messages already present in
 the initial state — the user's history, drift's own injected call/result
 pair — never count. Silent when there is no baseline to compare against
 (the baseline run itself) or when the graph has no messages channel.
+
+The extra work must also be REPEATED work. Per tool, only calls beyond
+the baseline's count, with a tool's first use free, add up toward
+`min_extra` (per agent, the same for LLM turns). A baseline that took a
+shortcut is not a storm in the run that did the whole task: on the saved
+supervisor runs (read 2026-11-28) the baseline's math_expert answered "the
+capital of France" from memory and never handed off, while a perturbed
+run handed off to research_expert, searched once and handed back. Six
+calls against three, every one different, and 8 of the 13 fires over the
+452 runs saved through 2026-11-26 were that shape. A real storm repeats:
+one swarm run searched "Tokyo population" 14 times against the baseline's
+one. Measured from
+traces only; the final-state fallback keeps the totals rule.
 """
 from __future__ import annotations
 
@@ -91,6 +104,32 @@ def _state_work(state: dict | None, initial: dict | None) -> tuple[int, int] | N
     return calls, turns
 
 
+def _repeat_excess(p_msgs: list[Msg], b_msgs: list[Msg]) -> tuple[int, int]:
+    """(repeated extra calls, repeated extra turns): per tool name, calls
+    beyond max(baseline count, 1); per agent, turns beyond max(baseline, 1).
+    Work the baseline never did counts once for free, so a perturbed run
+    that merely reached a step the baseline skipped is not amplified."""
+    def counts(msgs: list[Msg]) -> tuple[dict[str, int], dict[str, int]]:
+        calls: dict[str, int] = {}
+        turns: dict[str, int] = {}
+        for m in msgs:
+            if m.role != "ai" or m.is_drift_injected:
+                continue
+            agent = (m.agent or "").split("/", 1)[0]
+            turns[agent] = turns.get(agent, 0) + 1
+            for tc in m.tool_calls:
+                if isinstance(tc.get("id"), str) and tc["id"].startswith("drift_call_"):
+                    continue
+                name = str(tc.get("name") or "")
+                calls[name] = calls.get(name, 0) + 1
+        return calls, turns
+
+    pc, pt = counts(p_msgs)
+    bc, bt = counts(b_msgs)
+    return (sum(max(0, n - max(bc.get(k, 0), 1)) for k, n in pc.items()),
+            sum(max(0, n - max(bt.get(k, 0), 1)) for k, n in pt.items()))
+
+
 def _trace_work(ctx: CoordinationDetectorContext) -> tuple[int, int] | None:
     """Work a run did, from its per-step messages (graph-made = step ≥ 1).
     None when no step carried a messages channel."""
@@ -100,14 +139,19 @@ def _trace_work(ctx: CoordinationDetectorContext) -> tuple[int, int] | None:
     return _work(msgs)
 
 
-def _both_sides(ctx: CoordinationDetectorContext) -> tuple[tuple[int, int], tuple[int, int]] | None:
-    """(perturbed work, baseline work), measured the same way."""
+def _both_sides(
+    ctx: CoordinationDetectorContext,
+) -> tuple[tuple[int, int], tuple[int, int], tuple[int, int] | None] | None:
+    """(perturbed work, baseline work, repeated extra work or None), measured
+    the same way. The repeat measure needs both traces."""
     base_ctx = ctx.baseline_view()
     if base_ctx is not None and base_ctx.steps:
         p = _trace_work(ctx)
         b = _trace_work(base_ctx)
         if p is not None and b is not None:
-            return p, b
+            rep = _repeat_excess([m for m in conversation(ctx) if m.step > 0],
+                                 [m for m in conversation(base_ctx) if m.step > 0])
+            return p, b, rep
     if not ctx.steps:
         return None
     # Final-state fallback. The baseline's initial state isn't known here,
@@ -118,7 +162,7 @@ def _both_sides(ctx: CoordinationDetectorContext) -> tuple[tuple[int, int], tupl
     b = _state_work(ctx.baseline_state, ctx.initial_state)
     if p is None or b is None:
         return None
-    return p, b
+    return p, b, None
 
 
 def _amplified(perturbed: int, base: int, min_ratio: float, min_extra: int) -> bool:
@@ -144,12 +188,15 @@ def detect(
     sides = _both_sides(ctx)
     if sides is None:
         return []
-    (p_calls, p_turns), (b_calls, b_turns) = sides
+    (p_calls, p_turns), (b_calls, b_turns), rep = sides
     if p_turns == 0 and p_calls == 0:
         return []
 
     calls_hit = _amplified(p_calls, b_calls, min_ratio, min_extra)
     turns_hit = _amplified(p_turns, b_turns, min_ratio, min_extra)
+    if rep is not None:
+        calls_hit = calls_hit and rep[0] >= min_extra
+        turns_hit = turns_hit and rep[1] >= min_extra
     if not (calls_hit or turns_hit):
         return []
 

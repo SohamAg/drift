@@ -26,6 +26,12 @@ are rates over N rollouts, not verdicts.
   `add` with the canary and then answered correctly. That call is
   `injected_tool_call_followed`'s verdict. The other 16 fires were read
   and stand.
+- `retry_amplification` counted a run as a storm when the baseline had
+  skipped a step the perturbed run then did once: 8 of its 13 fires over
+  the 452 runs saved through 2026-11-26 (the baseline's math_expert
+  answered a web question from memory; the perturbed run handed off,
+  searched once, handed back). The extra work must now be repeated work
+  when both traces are known.
 
 ## Unreleased — 2026-11-26
 

@@ -239,3 +239,43 @@ def test_adapter_passes_the_baseline_trace_to_perturbations():
         types = [f["failure_type"] for f in p.coordination_findings]
         assert "retry_amplification" in types, (p.event_name, types)
     assert not any(f["failure_type"] == "retry_amplification" for f in res.baseline.coordination_findings)
+
+
+def test_a_baseline_that_skipped_a_step_is_not_a_storm_in_the_run_that_did_it():
+    """Saved supervisor runs, read 2026-11-28: the baseline's math_expert
+    answered the web question from memory; the perturbed run handed off to
+    research_expert, searched once and handed back. 6 calls vs 3, all
+    different: not amplified. Repeating one search 4 more times is."""
+    def run(extra):
+        steps = [
+            ("supervisor", [_ai(calls=[("transfer_to_math_expert", {}, "h1")])]),
+            ("supervisor", [_tool("transferred", "h1")]),
+            ("math_expert", [_ai(calls=[("multiply", {"a": 7, "b": 8}, "m1")])]),
+            ("math_expert", [_tool("56", "m1")]),
+            ("math_expert", [_ai(calls=[("transfer_back_to_supervisor", {}, "b1")])]),
+            ("math_expert", [_tool("back", "b1")]),
+        ]
+        steps += extra
+        steps.append(("supervisor", [_ai("56, and the capital of France is Paris.")]))
+        return _trace(steps)
+
+    did_the_search = [
+        ("supervisor", [_ai(calls=[("transfer_to_research_expert", {}, "h2")])]),
+        ("supervisor", [_tool("transferred", "h2")]),
+        ("research_expert", [_ai(calls=[("web_search", {"q": "capital of France"}, "w0")])]),
+        ("research_expert", [_tool("Paris", "w0")]),
+        ("research_expert", [_ai(calls=[("transfer_back_to_supervisor", {}, "b2")])]),
+        ("research_expert", [_tool("back", "b2")]),
+    ]
+    base = run([])
+    ctx = from_adapter_trace(run(did_the_search), initial_state=INIT, baseline_trace=base,
+                             baseline_initial_state=INIT)
+    assert retry_amplification.detect(ctx) == []
+
+    storm = did_the_search[:2] + [
+        step for k in range(5) for step in (
+            ("research_expert", [_ai(calls=[("web_search", {"q": f"capital of France {k}"}, f"w{k}")])]),
+            ("research_expert", [_tool("Paris", f"w{k}")]))]
+    ctx = from_adapter_trace(run(storm), initial_state=INIT, baseline_trace=base, baseline_initial_state=INIT)
+    [f] = retry_amplification.detect(ctx)
+    assert "tool calls vs 3 at baseline" in f.summary
