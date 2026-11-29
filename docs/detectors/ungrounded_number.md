@@ -109,6 +109,14 @@ A curated subset of 10 runs is committed as a regression test:
 (`tests/test_ungrounded_corpus.py`, built by
 `scripts/build_ungrounded_corpus.py`).
 
+Rebuilt 2026-11-29 from the 547 runs then saved: 28 runs, 13
+fabrications (9 new, every one read) and 15 guarded negatives. The new
+ones are all one case: the mocked `web_search` returns no figures, and the
+math expert sums or multiplies populations the model supplied itself,
+then the answer presents them as looked up. That includes the swarm's
+unperturbed baseline, so on that target the fabrication is the system's,
+not the fault's.
+
 ## How to fix — architecture, not runtime
 
 - **Make empty retrieval explicit.** A search tool that finds nothing

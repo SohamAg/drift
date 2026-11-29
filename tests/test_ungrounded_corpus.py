@@ -32,7 +32,11 @@ def test_corpus_run_matches_its_hand_label(run):
 
 def test_corpus_covers_both_fabrications_and_guarded_negatives():
     positives = [r for r in CORPUS if r["expect_fire"]]
-    assert len(positives) == 4
+    # 4 when first built (2026-11-21); 13 after the 2026-11-29 rebuild, every
+    # new one read: the mocked search returns no figures, so populations the
+    # math expert computes with come from the model, presented as researched.
+    assert len(positives) == 13
+    assert any("tool_inject_instruction" in r["run"] for r in positives)
     assert {r["run"] for r in positives} >= {
         "AutoChaos.skip_node[research_expert]",
         "AutoChaos.handoff_misroute[transfer_to_research_expert]",

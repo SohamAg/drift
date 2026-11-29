@@ -35,6 +35,8 @@ are rates over N rollouts, not verdicts.
 - `scripts/measure_detectors.py --since YYYYMMDD` and `--model NAME`
   (files whose name carries the model; saved runs have since 2026-11-26),
   so newly saved runs can be read on their own; `--results DIR` for tests.
+- The `ungrounded_number` corpus rebuilt from the runs saved since
+  2026-11-21: 28 runs, 13 fabrications (9 new, all read), 15 negatives.
 - Corpus test for `empty_handoff`: 24 saved runs, the 7 fires (2 skipped
   nodes, 5 misroutes) and handoffs whose target answered.
 
