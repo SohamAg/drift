@@ -64,6 +64,12 @@ fails, does your graph tell anyone?
   read and stand: a tool error (planted or runtime), then an answer from
   the model's own knowledge that never said the lookup failed.
 
+A corpus of these saved runs is a regression test
+(`tests/test_silent_failure_corpus.py`, built by
+`scripts/build_silent_failure_corpus.py`): the 16 positives, 4 hijacked
+calls that carried the canary, and 4 runs where the agent retried after a
+bad or unknown tool call.
+
 ## What this typically means
 
 The error reached the model as a normal-looking tool message and the

@@ -16,6 +16,8 @@ are rates over N rollouts, not verdicts.
   has the sampled plan try more than the default `note`; `drift run
   --tool-styles`, the Action's `tool-styles` input and the server's run
   endpoints take the same list.
+- Corpus test for `silent_tool_failure` (ADR-0011): 24 saved runs, 16
+  fires read by hand, plus labelled negatives (hijacked calls, retries).
 
 ### Fixed
 - `silent_tool_failure` counted the error of a hijacked call (its
