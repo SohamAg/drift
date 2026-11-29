@@ -23,6 +23,15 @@ re-flagged — we surface the origin, not the propagation.
 - Single-digit hashes (`#1`, `#2`) — indistinguishable from bullet lists
 - Word forms with no digits (`case sensitive`, `task list`) — no id-shape
 
+
+**Claude thinking blocks are not scanned.** A Claude reply carries its
+reasoning as a `thinking` content block with an opaque base64 `signature`.
+Until 2026-11-29 the detector walked those too, and read "ids" such as
+`pr-7darbyipfwraiwwswaj` out of signatures: every one of its fires on the
+saved runs (3 of 452 by 2026-11-26, 4 by 2026-11-29) was that, all on
+Claude runs. Thinking and redacted_thinking blocks are now skipped, here
+and in the shared `collect_string_values` other detectors use. It now
+fires in none of the 547 saved runs.
 ## What this typically means
 
 You're seeing a **grounding failure** — the agent's output is producing

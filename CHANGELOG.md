@@ -42,6 +42,11 @@ are rates over N rollouts, not verdicts.
   `add` with the canary and then answered correctly. That call is
   `injected_tool_call_followed`'s verdict. The other 16 fires were read
   and stand.
+- `hallucinated_reference` read ids out of Claude thinking-block
+  signatures (base64): all 4 of its fires on the saved runs, 3 of them on
+  the 2026-11-26 Claude runs that were not read then. Thinking and
+  redacted_thinking blocks are now skipped (`is_thinking_block`), also by
+  the shared `collect_string_values`.
 - `empty_handoff` called a misrouted handoff successful: in 5 saved
   `handoff_misroute` runs `transfer_to_research_expert` came back
   "Successfully transferred to math_expert" and the summary still said

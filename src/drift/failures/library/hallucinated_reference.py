@@ -55,6 +55,7 @@ from drift.failures.library.base import (
     CoordinationDetectorContext,
     TraceStep,
     collect_string_values,
+    is_thinking_block,
 )
 
 NAME = "hallucinated_reference"
@@ -147,6 +148,8 @@ def _extract_structured_ids(state: dict[str, Any]) -> set[str]:
     def _walk(v: Any, key_hint: str = "", depth: int = 0) -> None:
         if depth > 8:
             return
+        if is_thinking_block(v):
+            return  # a Claude thinking block: private reasoning + base64 signature, not a reference
         if isinstance(v, dict):
             for k, sub in v.items():
                 _walk(sub, key_hint=str(k), depth=depth + 1)
@@ -193,6 +196,8 @@ def _extract_referenced_ids_from_update(update: dict[str, Any]) -> list[tuple[st
     def _walk(v: Any, key_hint: str = "", depth: int = 0) -> None:
         if depth > 8:
             return
+        if is_thinking_block(v):
+            return  # a Claude thinking block: private reasoning + base64 signature, not a reference
         if isinstance(v, dict):
             for k, sub in v.items():
                 _walk(sub, key_hint=str(k), depth=depth + 1)

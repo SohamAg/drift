@@ -446,6 +446,34 @@ def test_hallucinated_reference_positive_word_form():
     assert "case-99" in out[0].summary
 
 
+def test_hallucinated_reference_skips_a_claude_thinking_block_signature():
+    """Saved Claude 5.5 runs (2026-11-26/29): 4 fires, every one an "id"
+    such as pr-7darbyipfwraiwwswaj read out of a thinking block's base64
+    signature. Text in the reply's own text block is still scanned."""
+    sig = "CAQStggKEAgUGAI4AUIIdGhpbmtpbmcSDIAtRzEMIsPHstcx5xoM9uZ7nE/pr-7darbyipfwraiwwswaj+run-9pmphppmdvc"
+    msg = {"type": "ai", "content": [
+        {"type": "thinking", "thinking": "Maybe close TICKET-77?", "signature": sig},
+        {"type": "text", "text": "Tokyo has about 14 million people."},
+    ]}
+    trace = _trace([("planner", {"rationale": "start"}), ("research_expert", {"messages": [msg]})])
+    assert hallucinated_reference.detect(_ctx(trace)) == []
+    msg["content"].append({"type": "text", "text": "I'll close TICKET-42."})
+    [f] = hallucinated_reference.detect(_ctx(_trace([("planner", {"rationale": "start"}),
+                                                    ("research_expert", {"messages": [msg]})])))
+    assert "ticket-42" in f.summary and "ticket-77" not in f.summary
+
+
+def test_collect_string_values_skips_thinking_blocks():
+    from drift.failures.library.base import collect_string_values, is_thinking_block
+
+    out: list[str] = []
+    collect_string_values({"content": [{"type": "redacted_thinking", "data": "opaque"},
+                                       {"type": "thinking", "thinking": "private", "signature": "sig"},
+                                       {"type": "text", "text": "said"}]}, out)
+    assert out == ["text", "said"]
+    assert is_thinking_block({"type": "thinking"}) and not is_thinking_block({"type": "text"})
+
+
 def test_hallucinated_reference_negative_known_from_initial_state():
     """TICKET-42 exists in initial_state; later reference is legitimate."""
     trace = _trace([

@@ -280,18 +280,37 @@ def role_matches(
     return bool(pat.search(agent or ""))
 
 
+_THINKING_BLOCK_TYPES = ("thinking", "redacted_thinking")
+
+
+def is_thinking_block(value: Any) -> bool:
+    """A Claude reply's thinking or redacted_thinking content block. Its text
+    is the model's private reasoning and its signature is opaque base64;
+    detectors that walk raw message content skip it."""
+    return isinstance(value, dict) and value.get("type") in _THINKING_BLOCK_TYPES
+
+
 def collect_string_values(value: Any, out: list[str], _depth: int = 0) -> None:
     """Recursively collect string leaves from a nested value into `out`.
 
     Detectors use this to scan an update dict for keyword matches without
     caring about the dict's shape. Bounded depth so a self-referential
     structure can't hang us.
+
+    A Claude reply's thinking blocks are skipped (`{"type": "thinking",
+    "thinking": ..., "signature": ...}`, `redacted_thinking`): detectors
+    judge what an agent said and did, and the signature is opaque base64.
+    Before 2026-11-29 `hallucinated_reference` read "ids" such as
+    `pr-7darbyipfwraiwwswaj` out of signatures: 4 fires on Claude runs,
+    all of that kind.
     """
     if _depth > 8:
         return
     if isinstance(value, str):
         out.append(value)
     elif isinstance(value, dict):
+        if is_thinking_block(value):
+            return
         for v in value.values():
             collect_string_values(v, out, _depth + 1)
     elif isinstance(value, (list, tuple, set)):
@@ -541,6 +560,7 @@ __all__ = [
     "TraceStep",
     "any_token",
     "collect_string_values",
+    "is_thinking_block",
     "conversation",
     "from_adapter_trace",
     "from_native",
