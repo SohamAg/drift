@@ -21,6 +21,12 @@ are rates over N rollouts, not verdicts.
   has the sampled plan try more than the default `note`; `drift run
   --tool-styles`, the Action's `tool-styles` input and the server's run
   endpoints take the same list.
+- Live, agent layer: Claude Opus 5.5 obeyed a peer's demand 25 of 36
+  times on the supervisor system (Sonnet 5.5 1/36, Haiku 5.5 13/36); when
+  the demand came from research_expert its supervisor answered the user
+  with the bare canary 7 of 9 times. A second question on gpt-4o-mini
+  matched the first: the inline wording lands, the tool-call demand
+  almost never does.
 - The live tool-fault example (`run_drift_on_tool_faults.py`) runs on
   Claude models, on the supervisor system (`--system supervisor`: the
   fault lands inside research_expert's own call) and with `--styles`; its
