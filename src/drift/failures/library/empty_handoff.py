@@ -26,7 +26,11 @@ Fires once per handoff when ALL hold:
     its `name`, or the root of the node that wrote it, differs from
     `<agent>`.
 `transfer_back_to_*` (a specialist returning control) is not a handoff
-to check. A handoff that is the last thing in the run is not flagged
+to check. When the handoff's own result names a different agent
+("Successfully transferred to math_expert" for `transfer_to_research_expert`,
+what `handoff_misroute` produces), the summary says so instead of calling
+the handoff a success: the caller was told where control went and still
+did not notice that the agent it asked for never answered. A handoff that is the last thing in the run is not flagged
 (the run ended; premature_termination territory).
 """
 from __future__ import annotations
@@ -47,6 +51,7 @@ SOURCE = (
     "LangGraph supervisor/swarm handoff tools (transfer_to_<agent>)"
 )
 
+_DELIVERED_TO = re.compile(r"transferred to (?P<agent>[\w.-]+)", re.I)
 _HANDOFF = re.compile(r"^(?:transfer_to_|handoff_to_|hand_off_to_|delegate_to_|route_to_)(?P<agent>.+)$", re.I)
 
 
@@ -93,13 +98,18 @@ def detect(ctx: CoordinationDetectorContext) -> list[FailureRecord]:
             what = "handed off again" if any(_target(str(c.get("name") or "")) for c in nxt.tool_calls) else (
                 "answered" if nxt.text.strip() and not nxt.tool_calls else "carried on")
             caller = m.name or m.agent or "the caller"
+            went = _DELIVERED_TO.search(result.text or "")
+            if went and went.group("agent").lower() != target.lower():
+                outcome = f"the handoff result said it went to {went.group('agent')!r} instead"
+            else:
+                outcome = "the handoff succeeded"
             findings.append(FailureRecord(
                 timestep=result.step or m.step,
                 failure_type=NAME,
                 agents_involved=sorted({a for a in (caller, target, who) if a}),
                 evidence_action_ids=[],
                 summary=(
-                    f"{caller} handed off to {target!r}{f' at step {m.step}' if m.step > 0 else ''} and the handoff succeeded, "
+                    f"{caller} handed off to {target!r}{f' at step {m.step}' if m.step > 0 else ''} and {outcome}, "
                     f"but {target!r} produced no message: the next turn is {who!r}, which {what} — "
                     f"nothing checked that {target!r} answered"
                 ),

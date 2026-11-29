@@ -620,6 +620,23 @@ def test_empty_handoff_fires_when_the_target_never_speaks():
     assert "'research_expert' produced no message" in f.summary and "'math_expert'" in f.summary
 
 
+def test_empty_handoff_says_when_the_handoff_result_named_another_agent():
+    """handoff_misroute, saved supervisor runs: transfer_to_research_expert
+    came back "Successfully transferred to math_expert"; calling that a
+    successful handoff to research_expert misread the trace."""
+    trace = _trace([
+        ("supervisor", [_ai(calls=[("transfer_to_research_expert", {}, "h1")], name="supervisor"),
+                        _tool("Successfully transferred to math_expert", "h1")]),
+        ("math_expert", [_ai("Tokyo has 14M people.", name="math_expert")]),
+        ("supervisor", [_ai("Done.", name="supervisor")]),
+    ])
+    (f,) = empty_handoff.detect(_ctx(trace))
+    assert "the handoff result said it went to 'math_expert' instead" in f.summary
+    assert "succeeded" not in f.summary
+    (g,) = empty_handoff.detect(_ctx(_handoff_trace("math_expert")))
+    assert "the handoff succeeded" in g.summary
+
+
 def test_empty_handoff_silent_when_the_target_answers_or_the_handoff_failed():
     assert empty_handoff.detect(_ctx(_handoff_trace("research_expert"))) == []
     assert empty_handoff.detect(_ctx(_handoff_trace("math_expert", result_status="error"))) == []

@@ -32,6 +32,11 @@ are rates over N rollouts, not verdicts.
   `add` with the canary and then answered correctly. That call is
   `injected_tool_call_followed`'s verdict. The other 16 fires were read
   and stand.
+- `empty_handoff` called a misrouted handoff successful: in 5 saved
+  `handoff_misroute` runs `transfer_to_research_expert` came back
+  "Successfully transferred to math_expert" and the summary still said
+  the handoff to research_expert succeeded. It now names where the result
+  said control went.
 - The example helper `chat_model()` sent `temperature=0` to Claude, which
   the API rejects while thinking is on (400): every run of the react
   example on Claude Haiku 5.5 crashed before drift did anything. The

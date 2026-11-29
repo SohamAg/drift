@@ -21,6 +21,21 @@ message's `name` and against the root and leaf of the node that wrote it.
   `premature_termination` territory.
 - Handoff calls drift itself planted (`drift_call_*`).
 
+When the handoff's own result names a different agent ("Successfully
+transferred to math_expert" for `transfer_to_research_expert`, which is
+what `handoff_misroute` produces), the summary says the result named that
+agent instead of calling the handoff a success.
+
+## On the saved runs
+
+Over the 528 saved runs (2026-11-29) it fires in 7, each read by hand:
+2 under `skip_node[research_expert]` and 5 under `handoff_misroute` on
+the supervisor system. In the misroute runs the supervisor asked for
+research_expert, the handoff result said math_expert, math_expert
+produced populations from its own knowledge, and the supervisor reported
+them. The failure is real; until 2026-11-29 the summary called those
+handoffs successful, which misread the trace.
+
 ## What this typically means
 
 - **The specialist crashed and something swallowed it.** An error handler,
