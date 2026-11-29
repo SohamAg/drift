@@ -1254,6 +1254,21 @@ def test_context_loss_positive_id_shape_anchor_dropped_twice():
     assert "ticket-42" in out[0].summary.lower()
 
 
+def test_context_loss_ignores_the_model_name_in_message_metadata():
+    """Saved deepagents and TradingAgents runs: both fires were the model
+    name in response_metadata (gpt-4o-mini-2024-07-18 -> 'mini-2024'),
+    which no receiving agent is expected to repeat."""
+    def ai(text):
+        return {"messages": [{"type": "ai", "content": text,
+                              "response_metadata": {"model_name": "gpt-4o-mini-2024-07-18"},
+                              "usage_metadata": {"input_tokens": 12, "output_tokens": 3}}]}
+    trace = _trace([
+        ("model", ai("Let me look that up.")), ("tools", {"messages": [{"type": "tool", "content": "42"}]}),
+        ("model", ai("The answer is 42.")), ("tools", {"messages": [{"type": "tool", "content": "ok"}]}),
+    ])
+    assert context_loss_on_handoff.detect(_ctx(trace)) == []
+
+
 def test_context_loss_negative_receiver_references_the_anchor():
     trace = _trace([
         ("worker_a", {"rationale": "found issue in TICKET-42"}),

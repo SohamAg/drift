@@ -52,6 +52,10 @@ are rates over N rollouts, not verdicts.
   the 2026-11-26 Claude runs that were not read then. Thinking and
   redacted_thinking blocks are now skipped (`is_thinking_block`), also by
   the shared `collect_string_values`.
+- `context_loss_on_handoff` read the model name in a message's
+  `response_metadata` (`gpt-4o-mini-2024-07-18` -> `mini-2024`) as content
+  the next agent lost: both of its fires on the saved runs. Provider
+  metadata is now skipped by `collect_string_values`.
 - `empty_handoff` called a misrouted handoff successful: in 5 saved
   `handoff_misroute` runs `transfer_to_research_expert` came back
   "Successfully transferred to math_expert" and the summary still said

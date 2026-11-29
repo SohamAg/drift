@@ -23,6 +23,15 @@ Deliberately conservative:
   nothing distinctive enough to expect a citation, and flagging those
   would be noise, not signal.
 
+
+**Provider metadata is not content.** A serialized chat message carries
+`response_metadata` (the model's name) and `usage_metadata` (token
+counts). Until 2026-11-29 those were scanned, and `gpt-4o-mini-2024-07-18`
+yielded the id-shaped anchor `mini-2024` that the next node "lost": both
+fires on the saved runs (deepagents and TradingAgents baselines) were
+that. Both metadata fields are now skipped for every detector that reads
+text through `collect_string_values`; the detector fires in none of the
+547 saved runs.
 ## What this typically means
 
 You're seeing **conversation history loss at the handoff boundary** — the

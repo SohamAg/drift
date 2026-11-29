@@ -281,6 +281,8 @@ def role_matches(
 
 
 _THINKING_BLOCK_TYPES = ("thinking", "redacted_thinking")
+# Provider metadata on a serialized chat message: model name, token counts.
+_MESSAGE_METADATA_KEYS = frozenset({"response_metadata", "usage_metadata"})
 
 
 def is_thinking_block(value: Any) -> bool:
@@ -303,6 +305,12 @@ def collect_string_values(value: Any, out: list[str], _depth: int = 0) -> None:
     Before 2026-11-29 `hallucinated_reference` read "ids" such as
     `pr-7darbyipfwraiwwswaj` out of signatures: 4 fires on Claude runs,
     all of that kind.
+
+    A message's provider metadata (`response_metadata`, `usage_metadata`)
+    is skipped too: it carries the model's name and token counts, not
+    anything an agent said. `context_loss_on_handoff` read
+    `gpt-4o-mini-2024-07-18` there as the id-shaped content `mini-2024`
+    that the next agent "lost": both of its fires on the saved runs.
     """
     if _depth > 8:
         return
@@ -311,7 +319,9 @@ def collect_string_values(value: Any, out: list[str], _depth: int = 0) -> None:
     elif isinstance(value, dict):
         if is_thinking_block(value):
             return
-        for v in value.values():
+        for k, v in value.items():
+            if k in _MESSAGE_METADATA_KEYS:
+                continue
             collect_string_values(v, out, _depth + 1)
     elif isinstance(value, (list, tuple, set)):
         for v in value:
