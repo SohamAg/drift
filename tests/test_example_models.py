@@ -32,6 +32,20 @@ def test_claude_models_drop_foreign_thinking_blocks_unless_told_not_to(monkeypat
         _models.chat_model("claude-haiku-5-5", claude_thinking="off")
 
 
+def test_temperature_zero_is_not_sent_to_claude(monkeypatch):
+    """Live 2026-11-29: create_react_agent(chat_model("claude-haiku-5-5",
+    temperature=0)) crashed every run with a 400 ("`temperature` may only be
+    set to 1 when thinking is enabled or in adaptive mode")."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-not-a-key")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-not-a-key")
+    from examples.targets._models import chat_model
+
+    for mode in ("drop_block", "default"):
+        assert chat_model("claude-haiku-5-5", temperature=0, claude_thinking=mode).temperature is None
+    assert chat_model("claude-haiku-5-5", temperature=1).temperature == 1
+    assert chat_model("gpt-4o-mini", temperature=0).temperature == 0
+
+
 def test_openai_models_are_unchanged(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "test-not-a-key")
     from langchain_openai import ChatOpenAI

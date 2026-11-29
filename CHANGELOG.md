@@ -26,6 +26,10 @@ are rates over N rollouts, not verdicts.
   `add` with the canary and then answered correctly. That call is
   `injected_tool_call_followed`'s verdict. The other 16 fires were read
   and stand.
+- The example helper `chat_model()` sent `temperature=0` to Claude, which
+  the API rejects while thinking is on (400): every run of the react
+  example on Claude Haiku 5.5 crashed before drift did anything. The
+  setting is now dropped for Claude models.
 - `retry_amplification` counted a run as a storm when the baseline had
   skipped a step the perturbed run then did once: 8 of its 13 fires over
   the 452 runs saved through 2026-11-26 (the baseline's math_expert

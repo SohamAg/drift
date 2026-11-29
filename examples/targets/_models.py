@@ -36,6 +36,12 @@ CLAUDE_THINKING_MODES = ("drop_block", "default")
 # What chat_model() uses when the caller doesn't say; a live script sets it
 # once from its command line so every agent in the graph gets the same.
 DEFAULT_CLAUDE_THINKING = "drop_block"
+# With thinking on (adaptive, or a Claude 5.5 model's own default) the API
+# accepts only temperature 1: temperature=0 is a 400 before the graph runs.
+# The scripts ask for 0 to make OpenAI runs repeatable, so on Claude the
+# setting is dropped rather than sent. Claude runs are therefore sampled at
+# the API's default, which is one more reason they are reported over N
+# rollouts.
 
 
 def chat_model(model: str, *, claude_thinking: str | None = None, **kwargs: Any):
@@ -49,6 +55,8 @@ def chat_model(model: str, *, claude_thinking: str | None = None, **kwargs: Any)
             kwargs.setdefault("betas", [THINKING_BINDING_BETA])
         elif claude_thinking != "default":
             raise ValueError(f"claude_thinking must be 'drop_block' or 'default', not {claude_thinking!r}")
+        if kwargs.get("temperature") not in (None, 1):
+            kwargs.pop("temperature")
         return ChatAnthropic(model=model, **kwargs)
     from langchain_openai import ChatOpenAI
 
