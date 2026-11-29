@@ -3,6 +3,8 @@
     python scripts/measure_detectors.py                      # every detector, counts only
     python scripts/measure_detectors.py ungrounded_number    # one detector, every fire printed
     python scripts/measure_detectors.py --before 20261126    # only files saved before that date
+    python scripts/measure_detectors.py --since 20261128 silent_tool_failure   # only the newer files
+    python scripts/measure_detectors.py --model claude-haiku  # only files whose name carries the model
 
 A "run" is one graph execution with a trace: the baseline, each extra
 baseline rollout, each perturbation, and each of a perturbation's other
@@ -57,6 +59,11 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("detectors", nargs="*", help="detector NAMEs (default: all)")
     ap.add_argument("--before", default=None, help="only result files whose name carries a date before YYYYMMDD")
+    ap.add_argument("--since", default=None, help="only result files whose name carries a date on or after YYYYMMDD")
+    ap.add_argument("--model", default=None,
+                    help="only result files whose name contains this (saved runs carry the model in their name "
+                         "since 2026-11-26; older ones do not and are skipped)")
+    ap.add_argument("--results", default=None, help="results directory (default: results/ in the repo)")
     args = ap.parse_args(argv)
     mods = [m for m in ALL_DETECTORS if not args.detectors or m.NAME in args.detectors]
     unknown = set(args.detectors) - {m.NAME for m in mods}
@@ -67,8 +74,14 @@ def main(argv: list[str] | None = None) -> int:
     fired: collections.Counter = collections.Counter()
     fires: list[tuple[str, str, str, str]] = []
     os.chdir(ROOT)
-    for f in sorted(glob.glob("results/**/*.json", recursive=True)):
-        if args.before and (m := _STAMP.search(Path(f).name)) and m.group(1) >= args.before:
+    results = args.results or "results"
+    for f in sorted(glob.glob(os.path.join(results, "**", "*.json"), recursive=True)):
+        stamp = m.group(1) if (m := _STAMP.search(Path(f).name)) else None
+        if args.before and stamp and stamp >= args.before:
+            continue
+        if args.since and (not stamp or stamp < args.since):
+            continue
+        if args.model and args.model not in Path(f).name:
             continue
         try:
             d = json.load(open(f, encoding="utf-8"))

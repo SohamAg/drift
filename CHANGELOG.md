@@ -29,6 +29,9 @@ are rates over N rollouts, not verdicts.
   fires read by hand, plus labelled negatives (hijacked calls, retries).
 - Corpus test for `duplicate_tool_call`: 19 saved runs, all 9 fires read
   by hand and real; negatives where one turn made several different calls.
+- `scripts/measure_detectors.py --since YYYYMMDD` and `--model NAME`
+  (files whose name carries the model; saved runs have since 2026-11-26),
+  so newly saved runs can be read on their own; `--results DIR` for tests.
 - Corpus test for `empty_handoff`: 24 saved runs, the 7 fires (2 skipped
   nodes, 5 misroutes) and handoffs whose target answered.
 
