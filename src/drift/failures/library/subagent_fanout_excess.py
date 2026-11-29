@@ -23,6 +23,15 @@ This detector fires when, inside a single trace:
 The detector intentionally errs on the side of false negatives: it requires
 either a hard count OR an evident overspawn-to-output ratio. We don't fire
 on every parallel fanout — only the suspicious ones.
+
+What counts as a subagent (since 2026-11-29): a node that acts as an
+agent, i.e. writes an AI message or a state field other than `messages`
+in some step. A ToolNode (writes only tool results) and a helper that
+only clears messages are plumbing. And when an orchestrator is named, only
+agents first seen after it can have been spawned by it. The one fire on
+the saved runs was the TradingAgents baseline: 20 "subagents" of the
+Research Manager, which runs sixteenth, counting four ToolNodes, four
+message-clearing nodes and every analyst that ran before it.
 """
 from __future__ import annotations
 
@@ -36,6 +45,7 @@ from drift.failures.library.base import (
     CoordinationDetectorContext,
     TraceStep,
     collect_string_values,
+    messages_in_step,
 )
 
 NAME = "subagent_fanout_excess"
@@ -84,6 +94,15 @@ def _looks_like_orchestrator(agent: str, roles_by_agent: dict[str, str]) -> bool
     return bool(_ORCHESTRATOR_PATTERN.search(agent or ""))
 
 
+def _acts_as_agent(step: TraceStep) -> bool:
+    """Writes an AI message, or a state field other than `messages`. A
+    ToolNode writes only tool results; a node that clears the history
+    writes only removals. Neither is a subagent."""
+    if any(k != "messages" for k in (step.update or {})):
+        return True
+    return any(m.role == "ai" for m in messages_in_step(step))
+
+
 @dataclass
 class _FanoutObservation:
     parent: str | None
@@ -104,7 +123,9 @@ def _observe_fanout(ctx: CoordinationDetectorContext) -> _FanoutObservation:
     detector falls back to "distinct non-system agent count" for the
     threshold check in that case.
     """
-    agents_in_order = [s.agent for s in ctx.steps if s.agent and not s.agent.startswith("__")]
+    acting = {s.agent for s in ctx.steps if s.agent and _acts_as_agent(s)}
+    agents_in_order = [s.agent for s in ctx.steps
+                       if s.agent and not s.agent.startswith("__") and s.agent in acting]
     distinct = []
     seen: set[str] = set()
     for a in agents_in_order:
@@ -123,7 +144,9 @@ def _observe_fanout(ctx: CoordinationDetectorContext) -> _FanoutObservation:
         if len(distinct) - 1 >= DEFAULT_MIN_SUBAGENTS_FOR_RATIO - 1:
             parent = first
 
-    subagents = [a for a in distinct if a != parent]
+    # An orchestrator can only have spawned what ran after it first did.
+    after = distinct[distinct.index(parent) + 1:] if parent in distinct else distinct
+    subagents = [a for a in after if a != parent]
     return _FanoutObservation(
         parent=parent,
         subagents=subagents,

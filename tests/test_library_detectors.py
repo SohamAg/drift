@@ -357,6 +357,24 @@ def test_subagent_fanout_excess_positive_hard_count():
     assert "orchestrator" in out[0].agents_involved
 
 
+def test_subagent_fanout_excess_counts_agents_the_orchestrator_could_have_spawned():
+    """TradingAgents baseline (saved run): the 'Research Manager' runs after
+    four analysts, each with a ToolNode and a message-clearing node; those
+    12 nodes plus the analysts were counted as its 20 subagents."""
+    steps = []
+    for a in ("Market", "Social", "News", "Fundamentals"):
+        steps += [(f"{a} Analyst", {"messages": [{"type": "ai", "content": "report"}], f"{a.lower()}_report": "r"}),
+                  (f"tools_{a.lower()}", {"messages": [{"type": "tool", "content": "data", "tool_call_id": "t"}]}),
+                  (f"Msg Clear {a}", {"messages": []})]
+    steps += [("Research Manager", {"investment_plan": "buy"}), ("Trader", {"trader_plan": "buy"}),
+              ("Risk Judge", {"final_trade_decision": "buy"})]
+    assert subagent_fanout_excess.detect(_ctx(_trace(steps))) == []
+    # ten workers dispatched after the orchestrator still fire
+    steps += [(f"worker_{i}", {f"out_{i}": "x"}) for i in range(10)]
+    [f] = subagent_fanout_excess.detect(_ctx(_trace(steps)))
+    assert "Research Manager" in f.agents_involved
+
+
 def test_subagent_fanout_excess_positive_ratio():
     """6 subagents, 1 output landed — ratio rule fires even below hard count."""
     steps = [("planner", {})]

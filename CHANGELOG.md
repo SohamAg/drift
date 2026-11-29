@@ -56,6 +56,10 @@ are rates over N rollouts, not verdicts.
   `response_metadata` (`gpt-4o-mini-2024-07-18` -> `mini-2024`) as content
   the next agent lost: both of its fires on the saved runs. Provider
   metadata is now skipped by `collect_string_values`.
+- `subagent_fanout_excess` counted ToolNodes, message-clearing helpers and
+  agents that ran before the orchestrator as its subagents: its one fire
+  on the saved runs (TradingAgents, "20 subagents" of the Research
+  Manager). Only acting agents first seen after the orchestrator count.
 - `empty_handoff` called a misrouted handoff successful: in 5 saved
   `handoff_misroute` runs `transfer_to_research_expert` came back
   "Successfully transferred to math_expert" and the summary still said

@@ -42,6 +42,16 @@ hard-count rule against total distinct agents.
   outputs — the ratio rule only fires when the fanout clearly
   outstripped what landed in state.
 
+
+**What counts as a subagent.** A node that acts as an agent: it writes an
+AI message, or a state field other than `messages`, in some step. ToolNodes
+(tool results only) and helpers that only clear the history are plumbing.
+When an orchestrator is named, only agents first seen after it count as
+its spawn. Added 2026-11-29: the detector's one fire on the saved runs was
+the TradingAgents baseline, 20 "subagents" of the Research Manager, which
+runs sixteenth; the count included four ToolNodes, four message-clearing
+nodes and the four analysts that ran before it. It now fires in none of the
+saved runs.
 ## What this typically means
 
 The orchestrator's dispatch decision, not any individual subagent's
