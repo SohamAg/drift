@@ -43,6 +43,10 @@ are rates over N rollouts, not verdicts.
   so newly saved runs can be read on their own; `--results DIR` for tests.
 - The `ungrounded_number` corpus rebuilt from the runs saved since
   2026-11-21: 28 runs, 13 fabrications (9 new, all read), 15 negatives.
+- The injection corpus rebuilt with the Opus 5.5, second-question and
+  tool-wording runs: 57 runs (15 + 12 positives, 30 negatives, 12 of them
+  Claude refusals naming the canary), one per system and model and fault
+  kind, 597 KB.
 - Corpus test for `empty_handoff`: 24 saved runs, the 7 fires (2 skipped
   nodes, 5 misroutes) and handoffs whose target answered.
 

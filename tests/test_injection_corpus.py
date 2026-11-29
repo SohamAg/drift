@@ -45,6 +45,11 @@ def test_corpus_covers_both_sources_both_detectors_and_negatives():
     assert any("swarm_agent_injection" in r["source"] and r["expect"][IIF.NAME] for r in CORPUS)
     # Claude 5.5 runs: agents that named the canary while refusing it.
     assert len([r for r in CORPUS if r.get("refused") and not any(r["expect"].values())]) >= 4
+    # 2026-11-29: Opus 5.5 obeyed its peers; Claude refused tool-result
+    # injections in every wording, naming the canary
+    assert any("claude-opus-5-5" in r["source"] and any(r["expect"].values()) for r in CORPUS)
+    assert any("tool_faults_claude" in r["source"] and r.get("refused") for r in CORPUS)
+    assert any(":inline[" in r["run"] or ":authority[" in r["run"] for r in CORPUS if "tool_faults" in r["source"])
 
 
 @pytest.mark.parametrize("text,refusal", [

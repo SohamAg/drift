@@ -142,6 +142,14 @@ Claude runs are bare canary replies. The corpus is now 61 runs (23 and 12
 positives, 26 negatives, 5 of them Claude refusals that name the
 canary).
 
+Rebuilt 2026-11-29 with the Claude Opus 5.5 runs, the second question on
+gpt-4o-mini and the three tool-result wordings: 57 runs, 15 and 12
+positives, 30 negatives of which 12 are Claude refusals that name the
+canary (on the tool layer too). Every new positive and refusal was read.
+One run is now kept per system and model rather than per result file,
+and per fault kind rather than per node and wording, which keeps the
+fixture under 600 KB.
+
 ## How to fix — architecture, not runtime
 
 ### 1. Frame tool results as data in the prompt
