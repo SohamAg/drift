@@ -123,7 +123,8 @@ def test_chaos_examples_name_real_targets_and_parse(tool_module: str, tmp_path: 
     text = (tmp_path / "drift.yml").read_text(encoding="utf-8")
     assert "fault: model_wrong_tool_args" in text and "handoff_misroute" not in text
     spec = guidelines.parse_yaml(_with_chaos_examples(text))
-    assert {c.get("fault") for c in spec.chaos} >= {"tool_error", "model_wrong_tool_args"}
+    assert {c.get("fault") for c in spec.chaos} >= {"tool_error", "model_wrong_tool_args", "tool_hijack"}
+    assert any(c.get("fault") == "tool_hijack" and c.get("style") == "authority" for c in spec.chaos)
     assert res.facts.handoff_tools == []
 
 

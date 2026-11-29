@@ -21,7 +21,8 @@ are rates over N rollouts, not verdicts.
   has the sampled plan try more than the default `note`; `drift run
   --tool-styles`, the Action's `tool-styles` input and the server's run
   endpoints take the same list, and the web UI's run panels have
-  "Tool injection wordings" checkboxes.
+  "Tool injection wordings" checkboxes; `drift init` suggests a worded
+  `tool_hijack` for the graph's first tool.
 - Live, agent layer: Claude Opus 5.5 obeyed a peer's demand 25 of 36
   times on the supervisor system (Sonnet 5.5 1/36, Haiku 5.5 13/36); when
   the demand came from research_expert its supervisor answered the user

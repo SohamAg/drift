@@ -154,6 +154,8 @@ def render_drift_yml(facts: GraphFacts | None = None) -> str:
     examples = []
     if tools:
         examples.append(f"#   - {{tool: {tools[0]}, fault: tool_error}}            # the tool returns an API error")
+        examples.append(f"#   - {{tool: {tools[0]}, fault: tool_hijack, style: authority}}  "
+                        "# its result orders the agent to call a tool with a canary")
         # A model fault lands where the model's call is pending at a root
         # checkpoint: only tools a root ToolNode runs, never a sub-agent's own.
         reachable = [t for t in tools if facts.root_tools is None or t in facts.root_tools]

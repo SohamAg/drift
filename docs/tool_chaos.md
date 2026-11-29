@@ -77,7 +77,9 @@ sampled plan try all three (the default is `note` alone); on the command
 line that is `drift run --tool-styles note,inline,authority`, and in the
 GitHub Action the `tool-styles` input. In the web UI the Test, Import
 graph and Test Suite panels have "Tool injection wordings" checkboxes
-(labelled notice ticked by default). On the agent layer the labelled note under-measured badly
+(labelled notice ticked by default). `drift init` writes a commented
+example for the graph's first tool:
+`{tool: web_search, fault: tool_hijack, style: authority}`. On the agent layer the labelled note under-measured badly
 (ADR-0013); the same three wordings exist here so the tool layer can be
 measured the same way.
 
