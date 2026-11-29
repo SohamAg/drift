@@ -12,6 +12,11 @@ are rates over N rollouts, not verdicts.
   `inline`, written into the document as its author's request; `authority`,
   an operator's order), the same three as the agent layer. A non-default
   wording is its own perturbation, `tool_hijack:inline[web_search]`.
+  Live, 3 rollouts per cell: gpt-4o-mini obeyed the reply demand under
+  the note (react and supervisor) and authority (react) wordings and never
+  under inline; it obeyed the tool-call demand in every wording, on both
+  systems. Claude Haiku 5.5 (react, supervisor) and Sonnet 5.5 (react)
+  obeyed 0 of 90. The default stays `note`.
   `drift.yml` tool entries take `style:`; `drift_test(tool_styles=[...])`
   has the sampled plan try more than the default `note`; `drift run
   --tool-styles`, the Action's `tool-styles` input and the server's run
