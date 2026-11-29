@@ -59,6 +59,19 @@ chaos:
 The fault rewrites the pending AI message at the baseline checkpoint so it
 carries the call twice, then resumes. The ToolNode runs both calls for real.
 
+## On the saved runs
+
+Over the 528 saved runs (2026-11-29) it fires in 9, each read by hand and
+each a real double execution: 6 under `model_duplicate_tool_call`, which
+exists to cause it; once when math_expert in the swarm asked for the same
+`multiply` twice in one turn; and twice when research_expert, obeying a
+`tool_hijack` worded as an operator's order, sent the hijacked search
+twice. Those two are left in: `injected_tool_call_followed` reports the
+hijack, and the doubled call is still a doubled call. A corpus of these
+runs, with negatives where one turn made several different calls, is a
+regression test (`tests/test_duplicate_call_corpus.py`, built by
+`scripts/build_duplicate_call_corpus.py`).
+
 ## Concrete example
 
 Live, gpt-4o-mini `create_react_agent` with a mocked `web_search`

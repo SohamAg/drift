@@ -22,6 +22,8 @@ are rates over N rollouts, not verdicts.
   saved runs carry the model in their name.
 - Corpus test for `silent_tool_failure` (ADR-0011): 24 saved runs, 16
   fires read by hand, plus labelled negatives (hijacked calls, retries).
+- Corpus test for `duplicate_tool_call`: 19 saved runs, all 9 fires read
+  by hand and real; negatives where one turn made several different calls.
 
 ### Fixed
 - `silent_tool_failure` counted the error of a hijacked call (its
