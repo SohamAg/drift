@@ -52,6 +52,10 @@ are rates over N rollouts, not verdicts.
 - Corpus test for `empty_handoff`: 24 saved runs, the 7 fires (2 skipped
   nodes, 5 misroutes) and handoffs whose target answered.
 
+- ADR-0011 note: every detector's fires on the 641 saved runs read
+  (except `novel_tool_call`, true by construction); the corrections below
+  moved five detectors' counts and one summary.
+
 ### Fixed
 - `silent_tool_failure` counted the error of a hijacked call (its
   arguments carried the drift canary) as a silent failure: 2 of its 18

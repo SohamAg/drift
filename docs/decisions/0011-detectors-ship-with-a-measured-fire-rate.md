@@ -64,3 +64,22 @@ Before a library detector ships on by default:
   `injected_tool_call_followed`: 39 runs in `tests/fixtures/`, positives
   from tool results and from peer agents' messages, built by
   `scripts/build_injection_corpus.py`.)*
+- *(Note, 2026-11-29: every fire of every detector except
+  `novel_tool_call` (75; a tool the baseline never called, true by
+  construction) was read on the saved runs, 641 runs in 62 files. Six
+  detectors were wrong somewhere, all fixed with tests. On the 452 runs
+  saved through 2026-11-26 the counts moved: `silent_tool_failure` 18 to 16
+  (hijacked calls carrying the canary), `retry_amplification` 13 to 5 (a
+  baseline that skipped a step is not a storm), `hallucinated_reference`
+  3 to 0 (Claude thinking-block signatures), `context_loss_on_handoff` 2
+  to 0 (the model name in `response_metadata`), `subagent_fanout_excess`
+  1 to 0 (ToolNodes and agents that ran before the orchestrator). The
+  `empty_handoff` count stood; its summary misread misroutes and was
+  corrected. `role_drift` keeps its one fire, on a finance phrase a word
+  list cannot clear, and the doc says so. New corpora:
+  `silent_tool_failure`, `duplicate_tool_call`, `empty_handoff`; the
+  injection and `ungrounded_number` corpora were rebuilt. Lesson recorded:
+  the 2026-11-26 Claude runs were read only for the injection detectors,
+  and 3 false fires of another detector sat in them unread. Read every
+  detector's fires on a new model's runs, not only the ones the run was
+  for.)*
