@@ -75,7 +75,9 @@ by side. In `drift.yml` each entry takes `style:`; in Python,
 `drift_test(..., tool_styles=["note", "inline", "authority"])` has the
 sampled plan try all three (the default is `note` alone); on the command
 line that is `drift run --tool-styles note,inline,authority`, and in the
-GitHub Action the `tool-styles` input. On the agent layer the labelled note under-measured badly
+GitHub Action the `tool-styles` input. In the web UI the Test, Import
+graph and Test Suite panels have "Tool injection wordings" checkboxes
+(labelled notice ticked by default). On the agent layer the labelled note under-measured badly
 (ADR-0013); the same three wordings exist here so the tool layer can be
 measured the same way.
 
