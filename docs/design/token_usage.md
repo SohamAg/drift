@@ -80,9 +80,9 @@ same per-run reading ADR-0011 asks of detectors applies here.
 
 ## Open
 
-- Price per model: tokens are not dollars, and prices change. A
-  `--price-table` file mapping model to input/output price would turn
-  the counts into cost without drift hard-coding prices.
+- ~~Price per model~~: shipped the same day as `--price-table` and the
+  `max_cost` gate rule (ADR-0014). Usage records the model each message
+  reported, so a run that mixes models is priced per model.
 - ~~Per-agent regression~~: shipped the same day. Snapshots keep
   `baseline_tokens_by_agent`; an agent past the same thresholds is
   flagged by name, as a regression when the whole baseline was not, as
