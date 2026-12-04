@@ -41,6 +41,7 @@ the owner directed. The commits show which.
 | [0013](0013-agent-faults-try-every-payload-wording.md) | Agent faults come in three payload wordings, and the sampled plan tries all three | Accepted | 2026-11-26 |
 | [0014](0014-token-usage-on-the-trace-no-shipped-prices.md) | Token usage rides on the trace, not the state; drift ships no prices | Accepted | 2026-12-04 |
 | [0015](0015-noise-band-cache-is-opt-in.md) | The noise band cache is opt-in and keyed by the caller's version | Accepted | 2026-12-04 |
+| [0016](0016-provider-errors-are-inconclusive.md) | A run lost to the model provider is inconclusive, and the gate does not pass it | Accepted | 2026-12-04 |
 
 New record: copy the header block of any record, take the next number, and
 commit it on the day the decision is made.

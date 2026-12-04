@@ -173,9 +173,11 @@ shape and order as a sequential run. Runs that fork a checkpoint
 ```
 
 N runs make about N times the model requests per minute of one. drift
-does not retry a rate-limit error; it crashes that rollout and is
-reported as a crash. Raise N only with headroom on the account
-(docs/design/parallel_rollouts.md).
+does not retry a rate-limit error. A rollout lost to one is
+*inconclusive*: not counted as a crash, and the gate fails
+`provider_error` ("the model provider failed ... rerun") rather than
+passing on a run that was not tested (ADR-0016). Raise N only with
+headroom on the account (docs/design/parallel_rollouts.md).
 
 ## Reports CI already understands
 

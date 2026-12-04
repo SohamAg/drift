@@ -122,6 +122,15 @@ are rates over N rollouts, not verdicts.
   detectors: reading one new live run's fires (ADR-0011) without a
   one-off script.
 
+- **Provider errors are inconclusive** (ADR-0016). A rate limit, timeout,
+  dropped connection, 5xx/overloaded or rejected key during a
+  perturbation is `crash_class: provider_error`, not a crash: left out of
+  crash counts, rates, regression and `new_crash`, never the
+  representative rollout unless all were lost. With any gate rule the
+  run fails `provider_error` ("the model provider failed ... rerun")
+  instead of `crash`. Results carry `inconclusive` / `n_inconclusive`;
+  the summary, JUnit, Markdown and dashboard say "inconclusive".
+
 ### Fixed
 - **Runtime faults leaked between overlapping runs of one graph.** A tool
   fault or nested agent fault put its own wrapper on the graph object and

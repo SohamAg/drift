@@ -54,10 +54,11 @@ runs in the same order (`_gather_limited` with limit 1 is a plain loop).
 
 The ceiling is the model provider's rate limit, not drift. Each in-flight
 run makes its model calls one after another, so N runs use about N times
-the requests per minute of one. drift does not retry on a 429; a rate
-limit error crashes that rollout and is reported as a crash, which would
-read as a finding. Start at the number of rollouts (3) and raise it only
-with headroom on the account.
+the requests per minute of one. drift does not retry on a 429. Since
+ADR-0016 (the same night) a rollout lost to one is inconclusive rather
+than a crash, and the gate fails `provider_error` instead of `crash`, so
+a rate limit costs a rerun, not a false finding. Start at the number of
+rollouts (3) and raise it only with headroom on the account.
 
 ## Not done
 
