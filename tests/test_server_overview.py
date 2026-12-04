@@ -169,3 +169,21 @@ def test_web_assets_ship_inside_the_package() -> None:
     pyproject = Path(server_module.__file__).resolve().parents[2] / "pyproject.toml"
     data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
     assert "web/*.js" in data["tool"]["setuptools"]["package-data"]["drift"]
+
+
+def test_overview_sums_tokens_only_over_files_that_recorded_them(client: TestClient) -> None:
+    run = _run_adapter(client)             # a deterministic graph: no model, no tokens
+    assert run.get("token_usage") is None
+    _save(client, run, group="no_model", name="a")
+    with_tokens = dict(run, token_usage={"input_tokens": 900, "output_tokens": 100,
+                                         "total_tokens": 1000, "calls": 4})
+    _save(client, with_tokens, group="llm_system", name="b")
+    _save(client, with_tokens, group="llm_system", name="c")
+
+    data = client.get("/api/overview").json()
+    assert data["totals"]["tokens"] == 2000
+    assert data["totals"]["files_with_tokens"] == 2
+    groups = {s["group"]: s for s in data["systems"]}
+    assert groups["llm_system"]["n_tokens"] == 2000
+    assert groups["no_model"]["n_tokens"] == 0
+    assert {r["name"]: r["n_tokens"] for r in data["runs"]} == {"a.json": None, "b.json": 1000, "c.json": 1000}

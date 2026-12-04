@@ -2984,6 +2984,7 @@
         ['diverged', t.diverged, 'warn'],
         ['crashed', t.crashed, 'critical'],
         ['findings', t.findings, ''],
+        ...(t.tokens ? [[`tokens (${t.files_with_tokens} file(s) recorded them)`, formatTokens(t.tokens), '']] : []),
       ].forEach(([k, v, severity]) => {
         stats.appendChild(el('div', { class: `stat-tile${severity ? ' ' + severity : ''}` }, [
           el('span', { class: 'stat-value', text: String(v) }),
@@ -3051,7 +3052,8 @@
           ]),
           el('div', { style: 'display: flex; align-items: center; gap: 10px;' }, [
             el('span', { class: 'muted', style: 'font-size: 11px;', text:
-              `${s.n_files} file(s) · ${s.n_runs} runs · ${s.n_perturbations} perturbations · ${s.n_findings} findings` }),
+              `${s.n_files} file(s) · ${s.n_runs} runs · ${s.n_perturbations} perturbations · ${s.n_findings} findings`
+              + (s.n_tokens ? ` · ${formatTokens(s.n_tokens)} tokens` : '') }),
           ]),
         ]));
       });

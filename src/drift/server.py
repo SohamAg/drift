@@ -1336,6 +1336,9 @@ def create_app() -> FastAPI:
         totals = {
             "runs": 0, "perturbations": 0, "crashed": 0,
             "diverged": 0, "unchanged": 0, "findings": 0,
+            # tokens over the saved runs that recorded any (2026-12-04 on);
+            # older files have none and are not counted as zero
+            "tokens": 0, "files_with_tokens": 0,
         }
         agents: set[str] = set()
 
@@ -1369,7 +1372,11 @@ def create_app() -> FastAPI:
                     "n_diverged": s["n_diverged"],
                     "n_findings": n_find,
                     "agents": s["agents"],
+                    "n_tokens": s.get("n_tokens"),
                 })
+                if s.get("n_tokens"):
+                    totals["tokens"] += int(s["n_tokens"])
+                    totals["files_with_tokens"] += 1
                 totals["runs"] += s["n_runs"]
                 totals["perturbations"] += s["n_perturbations"]
                 totals["crashed"] += s["n_crashed"]
@@ -1401,8 +1408,9 @@ def create_app() -> FastAPI:
             g = by_group.setdefault(r["group"], {
                 "group": r["group"], "n_files": 0, "n_runs": 0,
                 "n_perturbations": 0, "n_findings": 0, "agents": set(),
-                "last_run_ts": 0.0,
+                "last_run_ts": 0.0, "n_tokens": 0,
             })
+            g["n_tokens"] += int(r.get("n_tokens") or 0)
             g["n_files"] += 1
             g["n_runs"] += r["n_runs"]
             g["n_perturbations"] += r["n_perturbations"]

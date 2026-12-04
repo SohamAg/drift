@@ -25,6 +25,11 @@ are rates over N rollouts, not verdicts.
   that grows by more than 50% and at least 500 tokens since the last run
   is a regression ("baseline run used 3,000 tokens, up +200% from 1,000").
   Older snapshots without tokens are skipped, not compared against zero.
+- The web UI's Overview adds a tokens tile (over the saved files that
+  recorded tokens, and how many did) and each system's token total;
+  `/api/overview` carries `n_tokens` per file and `tokens` /
+  `files_with_tokens` in the totals. Files from before 2026-12-04 have no
+  tokens and are left out, not counted as zero.
 - Usage records which model wrote each message (`models`, keyed by the
   name the provider reported: `response_metadata` `model_name`, or
   `model` for Anthropic), so a run mixing models splits by model. Live,
