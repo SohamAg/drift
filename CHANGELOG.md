@@ -98,6 +98,12 @@ are rates over N rollouts, not verdicts.
   agent faults are planned on `team` and `writer`, and a fault on `team`
   lands on the analyst's message before the writer reads it.
 
+- `drift init` suggests a nested agent fault when the graph has a
+  subgraph with two or more agents in it: the first non-supervisor
+  member, as a path drift can wrap. On langgraph-supervisor's multi-level
+  example that is `research_team/research_expert` (langgraph-supervisor
+  wraps each worker in a function node, whose return is what the team
+  supervisor reads); a single-level supervisor gets no suggestion.
 - `scripts/measure_detectors.py --file PATH` measures only the named
   result files, and `--fires` prints every fire without naming the
   detectors: reading one new live run's fires (ADR-0011) without a

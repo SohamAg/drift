@@ -156,3 +156,24 @@ def test_model_fault_example_only_names_a_tool_a_root_toolnode_runs():
 def test_a_single_agent_graph_gets_no_agent_fault_example():
     text = render_drift_yml(GraphFacts(spec="m", tools=["web_search"], skippable=["agent"], root_tools=["web_search"]))
     assert "agent_inject_instruction" not in text and "model_wrong_tool_args" in text
+
+
+def test_a_graph_with_a_team_subgraph_gets_a_nested_agent_example():
+    import sys
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_chaos_agent_nested import _graph
+
+    from drift.scaffold import GraphFacts, nested_agent_paths, render_drift_yml
+
+    paths = nested_agent_paths(_graph())
+    assert paths == ["team/researcher"]
+    text = render_drift_yml(GraphFacts(spec="m:build", nested_agents=paths))
+    assert "{agent: team/researcher, fault: agent_inject_instruction, style: inline}" in text
+    import yaml
+    yaml.safe_load(text)
+
+
+def test_a_flat_graph_gets_no_nested_example():
+    from drift.scaffold import GraphFacts, render_drift_yml
+
+    assert "inside a subgraph" not in render_drift_yml(GraphFacts(spec="m:build", skippable=["a", "b"]))

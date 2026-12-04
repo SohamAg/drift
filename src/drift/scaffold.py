@@ -32,6 +32,9 @@ class GraphFacts:
     root_tools: list[str] | None = None
     state_fields: list[str] = field(default_factory=list)
     nodes: list[str] = field(default_factory=list)
+    # agents inside a subgraph that a teammate reads, as drift.yml paths
+    # (`research_team/research_expert/agent`); nested agent faults reach them
+    nested_agents: list[str] = field(default_factory=list)
     error: str = ""
 
 
@@ -40,6 +43,46 @@ class InitResult:
     written: list[Path] = field(default_factory=list)
     skipped: list[Path] = field(default_factory=list)
     facts: GraphFacts = field(default_factory=GraphFacts)
+
+
+def nested_agent_paths(graph) -> list[str]:
+    """One wrappable path per subgraph that has at least two agents in it
+    (so a teammate reads the first's answer): its first member that is not
+    a supervisor, descending into a prebuilt worker's `agent` node."""
+    from drift.chaos.nested import find_inner_node
+    from drift.chaos.tools import find_tool_nodes
+
+    get = getattr(graph, "get_subgraphs", None)
+    if not callable(get):
+        return []
+    tool_paths = {p for p, _ in find_tool_nodes(graph)}
+    out: list[str] = []
+    for name, sub in get(recurse=True):
+        owner = str(name).replace("|", "/")
+        members = [str(n) for n in (getattr(sub, "nodes", None) or {})
+                   if n not in ("__start__", "__end__") and f"{owner}/{n}" not in tool_paths
+                   and not _is_tool_node_name(sub, n)]
+        if len(members) < 2:
+            continue
+        for m in sorted(members, key=lambda n: ("supervisor" in n.lower(), members.index(n))):
+            for path in (f"{owner}/{m}", f"{owner}/{m}/agent"):
+                try:
+                    find_inner_node(graph, path)
+                except ValueError:
+                    continue
+                out.append(path)
+                break
+            else:
+                continue
+            break
+    return out
+
+
+def _is_tool_node_name(sub, name) -> bool:
+    from drift.chaos.tools import _is_tool_node, _unwrap
+
+    node = (getattr(sub, "nodes", None) or {}).get(name)
+    return node is not None and any(_is_tool_node(c) for c in _unwrap(node))
 
 
 def inspect_graph(spec: str, initial_state_fn: str = "initial_state") -> GraphFacts:
@@ -70,6 +113,10 @@ def inspect_graph(spec: str, initial_state_fn: str = "initial_state") -> GraphFa
         facts.root_tools = root_tool_names(graph)
     except Exception:  # noqa: BLE001
         facts.skippable = []
+    try:
+        facts.nested_agents = nested_agent_paths(graph)
+    except Exception:  # noqa: BLE001
+        facts.nested_agents = []
     nodes = getattr(getattr(graph, "bound", graph), "nodes", None)
     if isinstance(nodes, dict):
         facts.nodes = [str(n) for n in nodes if n not in ("__start__", "__end__")]
@@ -170,6 +217,9 @@ def render_drift_yml(facts: GraphFacts | None = None) -> str:
     if len(facts.skippable) >= 2:
         examples.append(f"#   - {{agent: {facts.skippable[0]}, fault: agent_inject_instruction, style: inline}}  "
                         "# its message tells the next agent to drop the task")
+    if facts.nested_agents:
+        examples.append(f"#   - {{agent: {facts.nested_agents[0]}, fault: agent_inject_instruction, style: inline}}  "
+                        "# inside a subgraph: its answer tells a teammate to drop the task")
     if examples:
         lines += ["# For example (replace `chaos: []` with):", "# chaos:", *examples]
     return "\n".join(lines) + "\n"
