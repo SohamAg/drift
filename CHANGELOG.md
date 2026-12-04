@@ -83,6 +83,13 @@ are rates over N rollouts, not verdicts.
   stored once and message text clipped, since the detector reads only
   tool calls (442 KB).
 
+- Declaring an agent fault or `skip_node` on a node that lives inside a
+  subgraph now says which root node owns it and to target that instead,
+  where it used to say only "not an agent node of this graph". Tested on
+  a hierarchical graph (a researcher → analyst team inside a root graph):
+  agent faults are planned on `team` and `writer`, and a fault on `team`
+  lands on the analyst's message before the writer reads it.
+
 ### Fixed
 - `drift history` printed `crashed=2/14` with the schema's pattern count
   as the denominator while `compare()` judged the same snapshot on the

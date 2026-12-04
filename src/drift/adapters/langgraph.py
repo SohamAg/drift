@@ -1820,7 +1820,23 @@ def _normalize_rules(rules: Any) -> tuple[list, list[str], list[dict]]:
         raise ValueError(f"rules: {exc}") from exc
 
 
-def _build_declared_chaos(entries: list[dict], catalog: list) -> list:
+def _nested_owner(graph: Any, node: str) -> str | None:
+    """The root node whose subgraph contains a node named `node`, or None.
+    Sees subgraphs added as nodes (LangGraph's get_subgraphs); a graph
+    invoked from inside a node function or a tool is not visible here."""
+    get = getattr(graph, "get_subgraphs", None)
+    if not callable(get):
+        return None
+    try:
+        for name, sub in get(recurse=True):
+            if node in (getattr(sub, "nodes", None) or {}):
+                return str(name).split("|", 1)[0]
+    except Exception:  # noqa: BLE001 — a hint for an error message, never fatal
+        return None
+    return None
+
+
+def _build_declared_chaos(entries: list[dict], catalog: list, graph: Any = None) -> list:
     """Turn drift.yml `chaos:` entries into events, matched against the
     discovered catalogue so a typo is an error, not a silent skip.
 
@@ -1856,6 +1872,10 @@ def _build_declared_chaos(entries: list[dict], catalog: list) -> list:
             node = str(e.pop("skip_node"))
             if f"skip_node[{node}]" not in by_name:
                 have = sorted(sp.field for sp in catalog if sp.pattern_type == "skip_node")
+                owner = _nested_owner(graph, node)
+                if owner:
+                    raise ValueError(f"chaos #{i}: {node!r} runs inside {owner!r}, a subgraph; skip_node skips a "
+                                     f"root node, so skip {owner!r} or nothing")
                 raise ValueError(f"chaos #{i}: {node!r} is not a skippable node of this graph "
                                  f"(nodes: {', '.join(have) or 'none'}; ToolNodes cannot be skipped)")
             events.append(CheckpointChaosEvent(node, fault="skip_node", seed=i))
@@ -1868,6 +1888,12 @@ def _build_declared_chaos(entries: list[dict], catalog: list) -> list:
                 raise ValueError(f"chaos #{i}: unknown agent fault {fault!r}; one of {', '.join(AGENT_FAULTS)}")
             if f"{fault}[{node}]" not in by_name:
                 have = sorted({sp.field for sp in catalog if sp.pattern_type in AGENT_FAULTS})
+                owner = _nested_owner(graph, node)
+                if owner:
+                    raise ValueError(
+                        f"chaos #{i}: {node!r} runs inside {owner!r}, a subgraph. Agent faults rewrite a message "
+                        f"on a root checkpoint, and inside a subgraph's step there is none; target {owner!r} to "
+                        f"inject into what that subgraph hands on (docs/design/nested_agent_faults.md)")
                 raise ValueError(f"chaos #{i}: {node!r} is not an agent node of this graph "
                                  f"(nodes: {', '.join(have) or 'none'}; ToolNodes are not agents)")
             events.append(CheckpointChaosEvent(node, fault=fault, seed=i, style=style))
@@ -2085,7 +2111,7 @@ async def drift_test_async(
 
     # Chaos the user asked for by name (drift.yml `chaos:`) always runs,
     # first, on top of the plan and outside the ceiling — it is explicit.
-    declared = _build_declared_chaos(declared_chaos, declared_catalog)
+    declared = _build_declared_chaos(declared_chaos, declared_catalog, graph)
     if declared:
         names = {ev.name for ev in declared}
         mid = _PLANNER_HORIZON // 2   # mid-run timing forks a declared event mid-baseline unless `step:` says where
