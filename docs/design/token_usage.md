@@ -83,6 +83,7 @@ same per-run reading ADR-0011 asks of detectors applies here.
 - Price per model: tokens are not dollars, and prices change. A
   `--price-table` file mapping model to input/output price would turn
   the counts into cost without drift hard-coding prices.
-- Per-agent regression: today's flag is on the whole baseline. "The
-  researcher's tokens doubled while the supervisor's stayed flat" needs
-  per-agent snapshots.
+- ~~Per-agent regression~~: shipped the same day. Snapshots keep
+  `baseline_tokens_by_agent`; an agent past the same thresholds is
+  flagged by name, as a regression when the whole baseline was not, as
+  info when it was (one cause, not two findings).

@@ -91,6 +91,9 @@ class RunSnapshot:
     # graph whose runs carry no usage), and compare() skips the check.
     baseline_tokens: int = 0
     mean_perturbation_tokens: float = 0.0
+    # agent -> the baseline's total tokens for that agent (sub-agent name,
+    # else node). Empty when not recorded.
+    baseline_tokens_by_agent: dict[str, int] = field(default_factory=dict)
 
     @property
     def rate_denominator(self) -> int:
@@ -130,6 +133,12 @@ def _shaped_usage(run: Any) -> dict | None:
         return None
     u = run.get("token_usage")
     return u if isinstance(u, dict) else _usage(run.get("trace"))
+
+
+def _by_agent(trace: Any) -> dict[str, int]:
+    from drift.adapters.usage import usage_by_agent
+
+    return {a: _total(u) for a, u in usage_by_agent(trace if isinstance(trace, list) else None).items()}
 
 
 def _total(usage: dict | None) -> int:
@@ -184,6 +193,7 @@ def snapshot_from_result(result: Any, graph_signature: str) -> RunSnapshot:
         perturbation_rollouts=int(getattr(result, "perturbation_rollouts", 1) or 1),
         n_intermittent=int(getattr(result, "n_intermittent", 0) or 0),
         baseline_tokens=_total(_usage(getattr(result.baseline, "trace", None))),
+        baseline_tokens_by_agent=_by_agent(getattr(result.baseline, "trace", None)),
         mean_perturbation_tokens=_mean_tokens(
             [r for p in ran for r in _rollouts_of(p)], lambda r: _usage(getattr(r, "trace", None))
         ),
@@ -226,6 +236,10 @@ def snapshot_from_shaped(shaped: dict[str, Any], graph_signature: str | None = N
         perturbation_rollouts=int(shaped.get("perturbation_rollouts") or 1),
         n_intermittent=sum(1 for p in perts if p.get("is_intermittent")),
         baseline_tokens=_total(_shaped_usage(base)),
+        baseline_tokens_by_agent=(
+            {a: _total(u) for a, u in base["token_usage_by_agent"].items()}
+            if isinstance(base.get("token_usage_by_agent"), dict) else _by_agent(base.get("trace"))
+        ),
         mean_perturbation_tokens=_mean_tokens(
             [r for p in perts for r in [p, *(p.get("rollouts") or [])]], _shaped_usage,
         ),
@@ -360,6 +374,22 @@ def compare(current: RunSnapshot, history: list[RunSnapshot]) -> RegressionRepor
                     "regression",
                     f"baseline run used {current.baseline_tokens:,} tokens, up {tokens_pct:+.0%} "
                     f"from {previous.baseline_tokens:,} on the last run",
+                )
+            )
+    # Per agent: the whole baseline can stay under the threshold while one
+    # agent's share doubles (a prompt edit on the researcher hidden by a
+    # supervisor that got cheaper). Same thresholds, per agent seen in both.
+    whole_flagged = any("baseline run used" in f.summary for f in flags)
+    for agent in sorted(set(current.baseline_tokens_by_agent) & set(previous.baseline_tokens_by_agent)):
+        now, before = current.baseline_tokens_by_agent[agent], previous.baseline_tokens_by_agent[agent]
+        if not before:
+            continue
+        pct = (now - before) / before
+        if pct > TOKEN_REGRESSION_THRESHOLD_PCT and now - before >= TOKEN_REGRESSION_MIN_DELTA:
+            flags.append(
+                RegressionFlag(
+                    "info" if whole_flagged else "regression",
+                    f"agent {agent!r} used {now:,} tokens in the baseline, up {pct:+.0%} from {before:,}",
                 )
             )
     if current.perturbation_rollouts > 1 and current.n_intermittent > previous.n_intermittent:

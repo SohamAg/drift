@@ -243,3 +243,48 @@ def test_markdown_summary_and_html_report_show_tokens(tmp_path):
     path.write_text(json.dumps(shaped), encoding="utf-8")
     html = render_report(load_run(path))
     assert "5,200" in html and "tokens used" in html
+
+
+def _snap_agents(ts: float, agents: dict[str, int]):
+    s = _snap(ts, sum(agents.values()))
+    s.baseline_tokens_by_agent = dict(agents)
+    return s
+
+
+def test_regression_names_the_agent_whose_tokens_grew_when_the_total_did_not():
+    from drift.regression import compare
+
+    before = _snap_agents(1, {"supervisor": 4000, "researcher": 1000})
+    after = _snap_agents(2, {"supervisor": 3000, "researcher": 2600})   # total +12%
+    rep = compare(after, [before])
+    assert rep.is_regression
+    msgs = [f.summary for f in rep.flags]
+    assert "agent 'researcher' used 2,600 tokens in the baseline, up +160% from 1,000" in msgs
+    assert not any("supervisor" in m for m in msgs)
+    assert not any("baseline run used" in m for m in msgs)
+
+
+def test_per_agent_growth_is_info_when_the_whole_baseline_already_flagged():
+    from drift.regression import compare
+
+    rep = compare(_snap_agents(2, {"a": 3000}), [_snap_agents(1, {"a": 1000})])
+    sev = {f.summary.split()[0]: f.severity for f in rep.flags}
+    assert sev["baseline"] == "regression" and sev["agent"] == "info"
+
+
+def test_per_agent_tokens_come_from_shaped_files():
+    from drift.adapters.serialize import shape_adapter_result
+    from drift.regression import snapshot_from_shaped
+
+    result = drift_test(
+        graph=_flat_graph(),
+        initial_state={"messages": [HumanMessage("hi")], "topic": "bees"},
+        intensity="light", max_perturbations=1,
+    )
+    shaped = shape_adapter_result(
+        result, graph_meta={"name": "g", "description": "", "agents": []},
+        seed=0, judge="none", judge_model=None, user_guidelines=[],
+    )
+    assert snapshot_from_shaped(shaped).baseline_tokens_by_agent == {"planner": 110, "writer": 240}
+    shaped["baseline"].pop("token_usage_by_agent")
+    assert snapshot_from_shaped(shaped).baseline_tokens_by_agent == {"planner": 110, "writer": 240}

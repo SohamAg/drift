@@ -41,6 +41,11 @@ are rates over N rollouts, not verdicts.
   Live check on gpt-4o-mini, supervisor system: the baseline recorded 4
   model calls and 991 tokens, matching the 4 AI messages in its final
   state, so a sub-agent's message is not counted twice.
+- **Per-agent token regression**: snapshots keep the baseline's tokens
+  per agent, and an agent whose share grew by more than 50% and 500
+  tokens is flagged by name even when the whole baseline stayed under the
+  threshold (a researcher that doubled while the supervisor got cheaper).
+  When the whole baseline already flagged, the per-agent lines are info.
 - `drift history` shows each snapshot's baseline tokens and prints the
   token-growth flag under the run that grew.
 
