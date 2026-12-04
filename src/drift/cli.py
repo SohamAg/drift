@@ -485,8 +485,8 @@ def cmd_history(args: argparse.Namespace) -> int:
         report = compare(snap, prior)
         print(
             f"{ts}  intensity={snap.intensity:<10} "
-            f"crashed={snap.n_crashed}/{snap.patterns_total} "
-            f"diverged={snap.n_diverged}/{snap.patterns_total} "
+            f"crashed={snap.n_crashed}/{snap.rate_denominator} "
+            f"diverged={snap.n_diverged}/{snap.rate_denominator} "
             f"coord={snap.n_coordination_findings}"
         )
         for flag in report.flags:

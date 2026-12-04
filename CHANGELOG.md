@@ -42,6 +42,13 @@ are rates over N rollouts, not verdicts.
   model calls and 991 tokens, matching the 4 AI messages in its final
   state, so a sub-agent's message is not counted twice.
 
+### Fixed
+- `drift history` printed `crashed=2/14` with the schema's pattern count
+  as the denominator while `compare()` judged the same snapshot on the
+  perturbations that ran (2/4, 50%) since 2026-11-09. The line now uses
+  the same denominator, falling back to the pattern count for snapshots
+  older than that.
+
 ## Unreleased — 2026-11-28
 
 ### Added
