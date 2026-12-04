@@ -89,8 +89,11 @@ injection detectors took an AI message as a planted source only at step
 0, where a root fault's rewrite sits. A nested rewrite is produced by the
 run itself, so the wrapper marks it (`additional_kwargs.drift_rewritten`),
 normalisation keeps the mark, and `injection_sources` reads it. The
-done-when list below is met by `tests/test_chaos_agent_nested.py` except
-item 5, the live run.
+done-when list below is met by `tests/test_chaos_agent_nested.py`, and
+item 5 by a live run the same day on langgraph-supervisor's multi-level
+example (see `docs/checkpoint_chaos.md`): the nested inline reply demand
+landed 3/3, and reading its fires found three detector false positives
+on hierarchies, fixed before the numbers were taken.
 
 Build B behind the existing names. `agent_inject_instruction[team/researcher]`
 (path syntax, as tool nodes already use `research_expert/tools`) targets
