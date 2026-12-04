@@ -227,6 +227,10 @@ def load_run(path: str | Path) -> dict:
             "n_judge_findings": len(judge_findings),
             "n_coord_findings": len(coord_findings),
             "agents": sorted(agents),
+            # total tokens the file recorded (drift.adapters.usage); None
+            # for runner files and runs whose model reported no usage
+            "n_tokens": ((data.get("token_usage") or {}).get("total_tokens") or None)
+            if isinstance(data.get("token_usage"), dict) else None,
         },
         "judge_findings": judge_findings,
         "coord_findings": coord_findings,
@@ -828,6 +832,8 @@ def render_report(
         (s["n_crashed"], "crashed", "crit" if s["n_crashed"] else "ok"),
         (n_findings, "coordination findings", "crit" if n_findings else "ok"),
     ]
+    if s.get("n_tokens"):
+        stats.append((f"{s['n_tokens']:,}", "tokens used", ""))
     stats_html = "".join(
         f'<div class="stat"><div class="n {cls}">{n}</div><div class="l">{lbl}</div></div>'
         for n, lbl, cls in stats

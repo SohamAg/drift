@@ -149,6 +149,25 @@ def _md_cell(text: Any, limit: int = 140) -> str:
     return s if len(s) <= limit else s[: limit - 1] + "…"
 
 
+def _tokens_line(shaped: dict[str, Any]) -> str:
+    """"Tokens: 41,200 over 58 model calls · baseline 2,310 (supervisor
+    1,020, research_expert 1,290)", or "" when no run recorded usage."""
+    total = shaped.get("token_usage") or {}
+    if not total.get("total_tokens"):
+        return ""
+    line = f"**Tokens:** {total['total_tokens']:,} over {total.get('calls', 0)} model call(s)"
+    base = (shaped.get("baseline") or {})
+    bt = (base.get("token_usage") or {}).get("total_tokens")
+    if bt:
+        line += f" · baseline {bt:,}"
+        per_agent = base.get("token_usage_by_agent") or {}
+        if len(per_agent) > 1:
+            line += " (" + ", ".join(
+                f"{_md_cell(a, 40)} {u.get('total_tokens', 0):,}" for a, u in per_agent.items()
+            ) + ")"
+    return line
+
+
 def to_markdown(shaped: dict[str, Any], report: GateReport) -> str:
     """A GitHub-flavoured Markdown summary of the run and the gate."""
     perts: list[dict] = list(shaped.get("perturbations") or [])
@@ -172,6 +191,9 @@ def to_markdown(shaped: dict[str, Any], report: GateReport) -> str:
         f" · seed `{shaped.get('seed')}`",
         "",
     ]
+    tokens = _tokens_line(shaped)
+    if tokens:
+        out += [tokens, ""]
     if report.rules:
         out.append("**Gate rules:** " + ", ".join(f"`{r}`" for r in report.rules))
         out.append("")

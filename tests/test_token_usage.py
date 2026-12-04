@@ -215,3 +215,31 @@ def test_snapshot_records_tokens_from_result_and_shaped():
     # a file written before token_usage existed: summed from the trace
     shaped["baseline"].pop("token_usage")
     assert snapshot_from_shaped(shaped).baseline_tokens == 350
+
+
+def test_markdown_summary_and_html_report_show_tokens(tmp_path):
+    import json
+
+    from drift.ci_output import to_markdown
+    from drift.gate import evaluate
+    from drift.report import load_run, render_report
+
+    shaped = {
+        "graph_name": "g", "intensity": "light", "seed": 1,
+        "token_usage": {"input_tokens": 4000, "output_tokens": 1200, "total_tokens": 5200, "calls": 9},
+        "baseline": {
+            "crashed": False, "trace": [], "coordination_findings": [],
+            "token_usage": {"total_tokens": 900},
+            "token_usage_by_agent": {"supervisor": {"total_tokens": 400}, "research_expert": {"total_tokens": 500}},
+        },
+        "perturbations": [],
+    }
+    md = to_markdown(shaped, evaluate(shaped, []))
+    assert "**Tokens:** 5,200 over 9 model call(s) · baseline 900 (supervisor 400, research_expert 500)" in md
+    shaped_no = dict(shaped, token_usage=None)
+    assert "Tokens" not in to_markdown(shaped_no, evaluate(shaped_no, []))
+
+    path = tmp_path / "run.json"
+    path.write_text(json.dumps(shaped), encoding="utf-8")
+    html = render_report(load_run(path))
+    assert "5,200" in html and "tokens used" in html

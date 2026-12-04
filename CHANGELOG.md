@@ -30,6 +30,9 @@ are rates over N rollouts, not verdicts.
   together (`200_000` is accepted; commas separate rules, so `1,000` is
   not). With no usage recorded the rule is skipped with a note. The
   `regression` rule now also fails on the baseline token growth above.
+- The CI Markdown summary has a **Tokens** line (total, model calls,
+  the baseline and its tokens per agent), and the HTML report a "tokens
+  used" stat, when the run recorded usage.
 
 ## Unreleased — 2026-11-28
 
