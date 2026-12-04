@@ -262,3 +262,27 @@ def test_run_writes_junit_that_agrees_with_the_exit_code(graph_module: str, tmp_
     assert code == 1 and int(suite.get("failures")) >= 1
     failing = [c.get("name") for c in suite.findall("testcase") if c.find("failure") is not None]
     assert any("approved" in n for n in failing), failing
+
+
+def test_run_noise_cache_reuses_the_band(graph_module: str, tmp_path: Path, capsys) -> None:
+    import json
+
+    cache = tmp_path / "noise"
+    args = ["run", graph_module, "--divergence", "tiered", "--baseline-rollouts", "3",
+            "--max-perturbations", "1", "--noise-cache", str(cache), "--noise-cache-key", "k1"]
+    first, second = tmp_path / "a.json", tmp_path / "b.json"
+    assert main(args + ["--json", str(first), "-q"]) == 0
+    assert main(args + ["--json", str(second), "-q"]) == 0
+    assert json.loads(first.read_text(encoding="utf-8"))["noise_band_source"] == "measured"
+    assert json.loads(second.read_text(encoding="utf-8"))["noise_band_source"] == "cache"
+    assert len(list(cache.glob("*.json"))) == 1
+
+
+def test_action_passes_the_noise_cache_inputs() -> None:
+    text = (Path(__file__).resolve().parents[1] / "action.yml").read_text(encoding="utf-8")
+    assert "noise-cache:" in text and "noise-cache-key:" in text
+    assert '--noise-cache "$IN_NOISE_CACHE" --noise-cache-key "$IN_NOISE_KEY"' in text
+    # GitHub evaluates ${{ }} in some metadata; descriptions must not carry one
+    import re
+    for desc in re.findall(r'description: "(.*)"', text):
+        assert "${{" not in desc

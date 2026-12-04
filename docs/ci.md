@@ -111,7 +111,7 @@ The repo root is a composite action:
 It runs `drift run`, writes `drift-results.json` and `drift-junit.xml`,
 uploads both as the `drift-results` artifact, puts a summary on the job
 page, and sets `outputs.passed`. Inputs: `graph` or `target`, `preset`,
-`fail-on`, `against`, `timing`, `model-chaos`, `flow-chaos`, `agent-chaos`, `agent-styles`, `tool-styles`, `seed`, `args` (extra `drift run`
+`fail-on`, `against`, `timing`, `model-chaos`, `flow-chaos`, `agent-chaos`, `agent-styles`, `tool-styles`, `noise-cache`, `noise-cache-key`, `seed`, `args` (extra `drift run`
 flags), `results-path`, `junit-path`, `python-version` (empty = use the
 runner's), `install` (a pip requirement for drift; default is the
 action's own checkout), `extras`, `upload-artifact`.
@@ -126,6 +126,34 @@ Pick rules you would actually block a deploy on. `crash` and
 is the prompt-injection canary — deterministic, no judge. `diverge` on an
 LLM graph with `--divergence exact` will fail every run; use the `tiered`
 cascade (any preset above quick) or a `max_diverge_rate`.
+
+## Skip the noise rollouts: `--noise-cache`
+
+Presets above `quick` run the unperturbed graph 3 or 5 times first to
+measure how much its output wobbles. Those runs give the same answer
+until the graph or its prompts change. `--noise-cache DIR` keeps the
+measured band and reuses it; the baseline itself still runs.
+
+drift sees the graph's nodes and edges, the input and the rollout count,
+but not the prompts inside your node functions. `--noise-cache-key` is
+your version of those; make it change whenever they do:
+
+```yaml
+- uses: actions/cache@v4
+  with:
+    path: .drift-noise
+    key: drift-noise-${{ hashFiles('prompts/**', 'my_app/agents.py') }}
+- uses: SohamAg/drift@main
+  with:
+    graph: my_app.graph:build
+    preset: balanced
+    noise-cache: .drift-noise
+    noise-cache-key: ${{ hashFiles('prompts/**', 'my_app/agents.py') }}
+```
+
+A stale band does not fail; it moves what counts as noise. Keep the key
+honest, and entries expire after 7 days anyway (`--noise-cache-max-age`).
+The summary line says `noise band : from cache` when it was reused.
 
 ## Reports CI already understands
 

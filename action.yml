@@ -53,6 +53,14 @@ inputs:
     description: "Wordings of the tool-result injection faults to try, comma-separated (note, inline, authority). Empty = note."
     required: false
     default: ""
+  noise-cache:
+    description: "Directory for the tiered mode's noise band cache (pair it with actions/cache). Empty = off."
+    required: false
+    default: ""
+  noise-cache-key:
+    description: "Your version of the prompts and models, e.g. the workflow's hashFiles('prompts/**'). Must change when they change."
+    required: false
+    default: ""
   seed:
     description: "Chaos seed. Keep it fixed so --against can match perturbations by name."
     required: false
@@ -136,6 +144,8 @@ runs:
         IN_AGENT: ${{ inputs.agent-chaos }}
         IN_AGENT_STYLES: ${{ inputs.agent-styles }}
         IN_TOOL_STYLES: ${{ inputs.tool-styles }}
+        IN_NOISE_CACHE: ${{ inputs.noise-cache }}
+        IN_NOISE_KEY: ${{ inputs.noise-cache-key }}
         IN_ARGS: ${{ inputs.args }}
         IN_JSON: ${{ inputs.results-path }}
         IN_JUNIT: ${{ inputs.junit-path }}
@@ -152,6 +162,7 @@ runs:
         [ "$IN_AGENT" = "true" ] && cmd+=(--agent-chaos)
         [ -n "$IN_AGENT_STYLES" ] && cmd+=(--agent-styles "$IN_AGENT_STYLES")
         [ -n "$IN_TOOL_STYLES" ] && cmd+=(--tool-styles "$IN_TOOL_STYLES")
+        [ -n "$IN_NOISE_CACHE" ] && cmd+=(--noise-cache "$IN_NOISE_CACHE" --noise-cache-key "$IN_NOISE_KEY")
         # shellcheck disable=SC2206  # word-splitting of free-form args is intended
         [ -n "$IN_ARGS" ] && cmd+=($IN_ARGS)
         echo "::group::${cmd[*]}"

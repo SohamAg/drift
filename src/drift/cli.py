@@ -208,6 +208,9 @@ def cmd_run(args: argparse.Namespace) -> int:
             agent_chaos=args.agent_chaos,
             agent_styles=[x.strip() for x in args.agent_styles.split(",") if x.strip()] if args.agent_styles else None,
             tool_styles=[x.strip() for x in args.tool_styles.split(",") if x.strip()] if args.tool_styles else None,
+            noise_cache=args.noise_cache or None,
+            noise_cache_key=args.noise_cache_key or "",
+            noise_cache_max_age_days=args.noise_cache_max_age,
         )
     except (TypeError, ValueError) as e:
         raise SystemExit(f"drift_test: {e}")
@@ -558,6 +561,14 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("--rollouts", dest="perturbation_rollouts", type=int, default=None,
                        help="run each perturbed input N times and report k/N")
     run_p.add_argument("--baseline-rollouts", dest="baseline_rollouts", type=int, default=None)
+    run_p.add_argument("--noise-cache", default=None, metavar="DIR",
+                       help="keep the tiered mode's measured noise band in DIR and reuse it while the key, "
+                            "graph structure, input and rollout count match (skips the noise rollouts)")
+    run_p.add_argument("--noise-cache-key", default="", metavar="KEY",
+                       help="your version of everything the graph sends a model (e.g. a hash of the prompt "
+                            "files); drift cannot see prompts, so change it when they change")
+    run_p.add_argument("--noise-cache-max-age", type=float, default=7.0, metavar="DAYS",
+                       help="re-measure a cached band older than this (default 7)")
     run_p.add_argument("--divergence", dest="divergence_mode", choices=("exact", "tiered", "off"), default=None)
     run_p.add_argument("--judge", choices=("off", "openai", "mock"), default=None)
     run_p.add_argument("--judge-model", default=None)
