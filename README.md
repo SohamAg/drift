@@ -56,7 +56,8 @@ drift is published under its own name.
 `my_app.graph` exposes `build()` → compiled graph and `initial_state()` →
 the dict you invoke it with. Add `--json drift-results.json` to write the
 same JSON the web UI renders, `--rollouts 3` to run every perturbed input
-three times (`crashed 1/3`), and `drift gate drift-results.json --fail-on …`
+three times (`crashed 1/3`), `--concurrency 3` to run those side by side,
+and `drift gate drift-results.json --fail-on …`
 to decide from the artifact on a box without the graph or the API key.
 Exit code 1 on a violated rule. Rules: `crash`, `recursion_limit`,
 `diverge`, `intermittent`, `finding`, `finding:<type>`, `baseline_finding`,
@@ -402,6 +403,13 @@ measured noise band instead of rerunning the baseline 3 to 5 times; it is
 opt-in, because drift cannot see a prompt edit and the key you give is
 what tells it the prompts changed. See ADR-0014, ADR-0015 and
 [docs/design/](docs/design/).
+
+`--concurrency N` keeps up to N graph runs in flight (the noise rollouts
+and each perturbation's rollouts), which cuts wall time about N-fold on a
+model-backed graph at N times the request rate. A run the model provider
+loses (rate limit, timeout, 5xx, a rejected key) is reported
+*inconclusive*, not as a crash, and the gate fails `provider_error`
+("rerun") rather than passing a run that was not tested (ADR-0016).
 
 ## Web UI
 
