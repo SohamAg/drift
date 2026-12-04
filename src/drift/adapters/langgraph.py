@@ -87,6 +87,7 @@ from drift.chaos.tools import (
     discover_tool_patterns,
     is_tool_event,
 )
+from drift.adapters.usage import UsageCounter, add_usage, run_usage
 from drift.failures.base import DetectorContext
 from drift.failures.judge import JudgeLLM, LLMJudgeDetector
 from drift.failures.library import run_all_on_trace as _run_library_on_trace
@@ -329,6 +330,20 @@ class PerturbationResult:
                     out[ft] = out.get(ft, 0) + 1
         return dict(sorted(out.items()))
 
+    @property
+    def token_usage(self) -> dict[str, int] | None:
+        """Tokens this rollout's model calls used, summed from the trace
+        (see drift.adapters.usage). None when no step recorded usage."""
+        return run_usage(self.trace)
+
+    @property
+    def token_usage_all_rollouts(self) -> dict[str, int] | None:
+        """Tokens over every rollout of this perturbation."""
+        out = None
+        for r in self.all_rollouts():
+            out = add_usage(out, r.token_usage)
+        return out
+
     def outcome_label(self) -> str:
         """One-line k/N summary: "crashed 1/5 · diverged 2/5 · unchanged 2/5".
         For a single rollout just the bucket name."""
@@ -356,6 +371,12 @@ class BaselineResult:
     # LangGraph thread the baseline ran on when the graph has a checkpointer;
     # drift_test_fork uses it to fork from a real checkpoint. "" otherwise.
     thread_id: str = ""
+
+    @property
+    def token_usage(self) -> dict[str, int] | None:
+        """Tokens the baseline run's model calls used; None when the trace
+        recorded none."""
+        return run_usage(self.trace)
 
 
 @dataclass
@@ -437,6 +458,18 @@ class AdapterResult:
         return base + 1 + sum(p.n_rollouts for p in self.perturbations if not _never_ran(p))
 
     @property
+    def token_usage(self) -> dict[str, int] | None:
+        """Tokens used by the graph runs this call kept a trace of: the
+        baseline and every perturbation rollout. Baseline noise rollouts
+        are not kept, so they are not counted; nor are tier-3 judge calls
+        (see judge_calls_used). None when no run recorded usage."""
+        out = self.baseline.token_usage
+        for p in self.perturbations:
+            if not _never_ran(p):
+                out = add_usage(out, p.token_usage_all_rollouts)
+        return out
+
+    @property
     def n_judge_findings(self) -> int:
         """Total judge-flagged findings across baseline + all perturbations."""
         return len(self.baseline.judge_findings) + sum(
@@ -488,6 +521,14 @@ class AdapterResult:
             out.append(f"  coordination    : {self.n_coordination_findings}")
         if self.n_filtered_divergences:
             out.append(f"  filtered (audit): {self.n_filtered_divergences}")
+        usage = self.token_usage
+        if usage:
+            base = self.baseline.token_usage
+            base_txt = f", baseline {base['total_tokens']:,}" if base else ""
+            out.append(
+                f"  tokens          : {usage['total_tokens']:,} over {usage['calls']} model call(s)"
+                f"{base_txt}"
+            )
         if self.baseline.crashed:
             out.append(
                 f"  ! baseline itself crashed: {self.baseline.error_type}: {self.baseline.error}"
@@ -892,6 +933,7 @@ class _NativeTraceBuilder:
 
     def __init__(self, initial_state: dict, trace: list[dict], max_steps: int | None):
         self.ids = _ToolCallIds()
+        self.usage = UsageCounter()
         self.root_state: dict = _normalize_messages(initial_state, ids=self.ids)
         self.trace = trace
         self.max_steps = max_steps
@@ -941,6 +983,9 @@ class _NativeTraceBuilder:
             "update": _normalize_messages(update, ids=self.ids),
             "state_after": None,  # filled by the matching values chunk
         }
+        usage = self.usage.usage_for(update)
+        if usage:
+            rec["usage"] = usage
         if labels:
             rec["namespace"] = labels
         self.trace.append(rec)
@@ -1084,6 +1129,7 @@ async def _stream_or_invoke(
     if state is None:
         raise ValueError("resuming from a checkpoint (state=None) requires a native LangGraph graph")
     ids = _ToolCallIds()
+    usage_counter = UsageCounter()
     running: dict = _normalize_messages(state, ids=ids)
     step = 0
 
@@ -1105,12 +1151,16 @@ async def _stream_or_invoke(
                 else:
                     running[k] = v
         step += 1
-        trace.append({
+        rec = {
             "step": step,
             "node": node,
             "update": upd,
             "state_after": deepcopy(running),
-        })
+        }
+        usage = usage_counter.usage_for(update)
+        if usage:
+            rec["usage"] = usage
+        trace.append(rec)
 
     if callable(astream):
         async for chunk in astream(state):

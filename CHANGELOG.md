@@ -4,6 +4,19 @@ Dated, one entry per shipped change. Newest first. Each entry says what
 changed and, where a live run informed it, what the run showed — numbers
 are rates over N rollouts, not verdicts.
 
+## Unreleased — 2026-12-04
+
+### Added
+- **Token usage per run.** Each trace step whose node wrote a model
+  message records `usage` (input, output, total tokens, calls), read from
+  the message's `usage_metadata` (or the older OpenAI `token_usage`). The
+  counts never enter the state, so divergence and the detectors are
+  unchanged. A sub-agent's message that LangGraph reports twice (in its
+  own step and in the parent's) is counted once. `BaselineResult`,
+  `PerturbationResult` and `AdapterResult` gain `token_usage`;
+  `summary_lines()` prints a tokens line. Graphs run with plain
+  `.invoke()` have no trace and report `None`, not zero.
+
 ## Unreleased — 2026-11-28
 
 ### Added
