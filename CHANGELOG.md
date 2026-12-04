@@ -41,6 +41,8 @@ are rates over N rollouts, not verdicts.
   Live check on gpt-4o-mini, supervisor system: the baseline recorded 4
   model calls and 991 tokens, matching the 4 AI messages in its final
   state, so a sub-agent's message is not counted twice.
+- `drift history` shows each snapshot's baseline tokens and prints the
+  token-growth flag under the run that grew.
 
 ### Fixed
 - `drift history` printed `crashed=2/14` with the schema's pattern count

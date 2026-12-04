@@ -488,6 +488,7 @@ def cmd_history(args: argparse.Namespace) -> int:
             f"crashed={snap.n_crashed}/{snap.rate_denominator} "
             f"diverged={snap.n_diverged}/{snap.rate_denominator} "
             f"coord={snap.n_coordination_findings}"
+            + (f" tokens={snap.baseline_tokens:,}" if snap.baseline_tokens else "")
         )
         for flag in report.flags:
             marker = "!" if flag.severity in ("crash", "regression") else "i"

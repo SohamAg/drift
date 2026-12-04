@@ -33,3 +33,15 @@ def test_history_counts_are_over_perturbations_that_ran(tmp_path, capsys):
 def test_history_falls_back_to_patterns_total_for_old_snapshots(tmp_path, capsys):
     out = _history(tmp_path, capsys, _snap(1.0, n_perturbations=0))
     assert "crashed=2/14" in out
+
+
+def test_history_shows_baseline_tokens_and_flags_growth(tmp_path, capsys):
+    out = _history(tmp_path, capsys, _snap(1.0, baseline_tokens=1200), _snap(2.0, baseline_tokens=3000))
+    lines = out.splitlines()
+    assert "tokens=1,200" in lines[0]
+    assert "tokens=3,000" in out
+    assert "[!] baseline run used 3,000 tokens, up +150% from 1,200" in out
+
+
+def test_history_omits_tokens_when_not_recorded(tmp_path, capsys):
+    assert "tokens=" not in _history(tmp_path, capsys, _snap(1.0))
