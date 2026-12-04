@@ -367,82 +367,122 @@ class ToolChaosEvent(AutoChaosEvent):
 
     @contextlib.contextmanager
     def install(self, graph: Any) -> Iterator["ToolChaosEvent"]:
-        """Install this fault on every ToolNode in `graph` that offers the
-        tool, for the duration of the block. Call counting is shared across
-        nodes (the Nth call to the tool anywhere in the graph)."""
+        """Active, for the run started inside the block, on every ToolNode in
+        `graph` that offers the tool. Call counting is shared across nodes
+        (the Nth call to the tool anywhere in the graph).
+
+        Each ToolNode gets one dispatcher however many runs hold it
+        (drift.chaos.runtime.patched), and the dispatcher applies only the
+        faults active on the calling run's context: two runs of the same
+        compiled graph neither share a fault nor remove each other's."""
+        from drift.chaos import runtime
+
         nodes = [(path, n) for path, n in find_tool_nodes(graph) if self.tool in n._tools_by_name]
         if self.fault in HANDOFF_ONLY_FAULTS:
             nodes = [(path, n) for path, n in nodes if misroute_target(n, self.tool)]
         self.installed_on = [path for path, _ in nodes]
+        self._paths = {id(n): path for path, n in nodes}
         self.hits = []
         self.misrouted_to = ""
-        counter = {"n": 0}
-        saved: list[tuple[Any, Any, Any]] = []
-
-        def _should_fire(request: Any) -> tuple[bool, int]:
-            name = str((request.tool_call or {}).get("name") or "")
-            if name != self.tool:
-                return False, 0
-            counter["n"] += 1
-            return counter["n"] == self.on_call, counter["n"]
-
-        def _record(request: Any, path: str, idx: int, real: Any) -> None:
-            call = request.tool_call or {}
-            self.hits.append(ToolFaultHit(
-                tool=self.tool, call_index=idx, call_id=str(call.get("id") or ""), node_path=path,
-                args=call.get("args"),
-                original_preview=_preview(_text_of(getattr(real, "content", "")), 80) if real is not None else "",
-            ))
-
-        for path, node in nodes:
-            prev_sync, prev_async = node._wrap_tool_call, node._awrap_tool_call
-            saved.append((node, prev_sync, prev_async))
-
-            def sync_wrapper(request, execute, _path=path, _prev=prev_sync, _node=node):
-                fire, idx = _should_fire(request)
-                if not fire:
-                    return _prev(request, execute) if _prev is not None else execute(request)
-                if self.fault == "handoff_misroute":
-                    _record(request, _path, idx, None)
-                    return execute(self._misrouted(request, _node))
-                if self.fault == "tool_exception":
-                    _record(request, _path, idx, None)
-                    raise ToolChaosError(f"drift chaos: {self.tool} raised (tool_exception fault)")
-                real = execute(request) if self._needs_real_result() else None
-                _record(request, _path, idx, real)
-                return self._faulted_message(request, real)
-
-            async def async_wrapper(request, execute, _path=path, _prev_a=prev_async, _prev_s=prev_sync,
-                                    _node=node):
-                fire, idx = _should_fire(request)
-                if not fire:
-                    if _prev_a is not None:
-                        return await _prev_a(request, execute)
-                    if _prev_s is not None:
-                        # The node's own fallback path would have passed a sync execute;
-                        # a sync wrapper given an async execute cannot work, so run it
-                        # through the async execute directly.
-                        result = _prev_s(request, lambda req: execute(req))
-                        return await result if inspect.isawaitable(result) else result
-                    return await execute(request)
-                if self.fault == "handoff_misroute":
-                    _record(request, _path, idx, None)
-                    return await execute(self._misrouted(request, _node))
-                if self.fault == "tool_exception":
-                    _record(request, _path, idx, None)
-                    raise ToolChaosError(f"drift chaos: {self.tool} raised (tool_exception fault)")
-                real = await execute(request) if self._needs_real_result() else None
-                _record(request, _path, idx, real)
-                return self._faulted_message(request, real)
-
-            node._wrap_tool_call = sync_wrapper
-            node._awrap_tool_call = async_wrapper
-        try:
+        self._calls = 0
+        with contextlib.ExitStack() as stack:
+            for _path, node in nodes:
+                stack.enter_context(runtime.patched(node, "_wrap_tool_call",
+                                                    lambda orig, _n=node: _sync_dispatch(_n, orig)))
+                stack.enter_context(runtime.patched(node, "_awrap_tool_call",
+                                                    lambda orig, _n=node: _async_dispatch(_n, orig)))
+            stack.enter_context(runtime.activate(self))
             yield self
-        finally:
-            for node, prev_sync, prev_async in saved:
-                node._wrap_tool_call = prev_sync
-                node._awrap_tool_call = prev_async
+
+    def _should_fire(self, request: Any) -> tuple[bool, int]:
+        name = str((request.tool_call or {}).get("name") or "")
+        if name != self.tool:
+            return False, 0
+        self._calls += 1
+        return self._calls == self.on_call, self._calls
+
+    def _record(self, request: Any, path: str, idx: int, real: Any) -> None:
+        call = request.tool_call or {}
+        self.hits.append(ToolFaultHit(
+            tool=self.tool, call_index=idx, call_id=str(call.get("id") or ""), node_path=path,
+            args=call.get("args"),
+            original_preview=_preview(_text_of(getattr(real, "content", "")), 80) if real is not None else "",
+        ))
+
+    def _handle(self, request: Any, execute: Any, nxt: Any, node: Any) -> Any:
+        """One sync tool call on `node`: fault it, or pass it on to `nxt`."""
+        fire, idx = self._should_fire(request)
+        if not fire:
+            return nxt(request)
+        path = self._paths.get(id(node), "")
+        if self.fault == "handoff_misroute":
+            self._record(request, path, idx, None)
+            return execute(self._misrouted(request, node))
+        if self.fault == "tool_exception":
+            self._record(request, path, idx, None)
+            raise ToolChaosError(f"drift chaos: {self.tool} raised (tool_exception fault)")
+        real = execute(request) if self._needs_real_result() else None
+        self._record(request, path, idx, real)
+        return self._faulted_message(request, real)
+
+    async def _ahandle(self, request: Any, execute: Any, nxt: Any, node: Any) -> Any:
+        fire, idx = self._should_fire(request)
+        if not fire:
+            return await nxt(request)
+        path = self._paths.get(id(node), "")
+        if self.fault == "handoff_misroute":
+            self._record(request, path, idx, None)
+            return await execute(self._misrouted(request, node))
+        if self.fault == "tool_exception":
+            self._record(request, path, idx, None)
+            raise ToolChaosError(f"drift chaos: {self.tool} raised (tool_exception fault)")
+        real = await execute(request) if self._needs_real_result() else None
+        self._record(request, path, idx, real)
+        return self._faulted_message(request, real)
+
+
+def _faults_on(node: Any) -> list["ToolChaosEvent"]:
+    from drift.chaos import runtime
+
+    return [e for e in runtime.active()
+            if isinstance(e, ToolChaosEvent) and id(node) in getattr(e, "_paths", {})]
+
+
+def _sync_dispatch(node: Any, orig: Any) -> Any:
+    """The ToolNode's sync hook while any run holds a fault on it: the
+    faults active on this run, outermost first, then the node's own hook."""
+    def wrapper(request, execute):
+        faults = _faults_on(node)
+
+        def call(i, req):
+            if i == len(faults):
+                return orig(req, execute) if orig is not None else execute(req)
+            return faults[i]._handle(req, execute, lambda r: call(i + 1, r), node)
+        return call(0, request)
+    return wrapper
+
+
+def _async_dispatch(node: Any, orig: Any) -> Any:
+    from drift.chaos import runtime
+
+    async def wrapper(request, execute):
+        faults = _faults_on(node)
+
+        async def call(i, req):
+            if i < len(faults):
+                return await faults[i]._ahandle(req, execute, lambda r: call(i + 1, r), node)
+            if orig is not None:
+                return await orig(req, execute)
+            sync_hook = runtime.original(node, "_wrap_tool_call")
+            if sync_hook is not None:
+                # The node's own fallback path would have passed a sync execute;
+                # a sync wrapper given an async execute cannot work, so run it
+                # through the async execute directly.
+                result = sync_hook(req, lambda r: execute(r))
+                return await result if inspect.isawaitable(result) else result
+            return await execute(req)
+        return await call(0, request)
+    return wrapper
 
 
 def _preview(value: Any, limit: int = 60) -> str:

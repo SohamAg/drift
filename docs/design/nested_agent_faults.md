@@ -71,7 +71,9 @@ the fault, the AI message it returns gets the payload appended (the same
   not see each other's wrapper. drift runs perturbations sequentially
   today; the wrapper should key on a context variable set per run, the
   way tool interceptors key on the active event, so a later move to
-  parallel runs does not break it.
+  parallel runs does not break it. (Done 2026-12-04, for tool faults as
+  well, which did not key on anything either; see
+  [concurrent_runtime_faults.md](concurrent_runtime_faults.md).)
 - Still does not reach deepagents' tool-dispatched sub-agents; those
   need the tool layer (a hijacked tool result already covers the
   sub-agent's input side).

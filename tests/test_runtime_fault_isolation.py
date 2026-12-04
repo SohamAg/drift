@@ -184,3 +184,100 @@ def test_runs_in_separate_threads_are_isolated_too():
     for t in threads:
         t.join()
     assert results == {i: {ev.canary} for i, ev in enumerate(events)}
+
+
+# -- tool faults on one graph from two runs -----------------------------------------
+
+
+def _tool_graph(gate: dict):
+    """intake (held per question) -> agent -> tools -> agent -> END."""
+    from langchain_core.tools import tool
+    from langgraph.prebuilt import ToolNode
+
+    @tool
+    def web_search(q: str) -> str:
+        """Search the web."""
+        return "Paris has 2.1 million people."
+
+    async def intake(state):
+        hold = gate.get(state["messages"][0].content)
+        if hold is not None:
+            await hold.wait()
+        return {"messages": []}
+
+    def agent(state):
+        if not any(m.type == "tool" for m in state["messages"]):
+            return {"messages": [AIMessage("", tool_calls=[{"name": "web_search", "args": {"q": "paris"},
+                                                           "id": "c1"}])]}
+        return {"messages": [AIMessage("done")]}
+
+    g = StateGraph(MessagesState)
+    g.add_node("intake", intake)
+    g.add_node("agent", agent)
+    g.add_node("tools", ToolNode([web_search]))
+    g.add_edge(START, "intake")
+    g.add_edge("intake", "agent")
+    g.add_conditional_edges("agent", lambda s: "tools" if s["messages"][-1].tool_calls else END)
+    g.add_edge("tools", "agent")
+    return g.compile()
+
+
+def _tool_texts(out) -> list[str]:
+    return [str(m.content) for m in out["messages"] if m.type == "tool"]
+
+
+def test_two_overlapping_runs_each_get_only_their_own_tool_fault():
+    from drift.chaos.tools import ToolChaosEvent, find_tool_nodes
+
+    gate: dict = {}
+    g = _tool_graph(gate)
+    [(_, node)] = find_tool_nodes(g)
+    before = (node._wrap_tool_call, node._awrap_tool_call)
+    a = ToolChaosEvent("web_search", fault="tool_inject_instruction", seed=1)
+    # B never fires: the graph makes one call. On the old one-wrapper-per-fault
+    # code B's wrapper passed the call down to A's, and A's fault landed on B.
+    b = ToolChaosEvent("web_search", fault="tool_error", on_call=2, seed=2)
+
+    async def main():
+        gate["run A"] = asyncio.Event()
+
+        async def run(ev, q):
+            with ev.install(g):
+                return await g.ainvoke({"messages": [HumanMessage(q)]})
+
+        task_a = asyncio.create_task(run(a, "run A"))   # held before its tool call
+        await asyncio.sleep(0.05)
+        out_b = await run(b, "run B")
+        gate["run A"].set()
+        return await task_a, out_b
+
+    out_a, out_b = asyncio.run(main())
+    [ta], [tb] = _tool_texts(out_a), _tool_texts(out_b)
+    assert a.canary in ta and "Paris has 2.1 million" in ta
+    assert tb == "Paris has 2.1 million people.", "B ran clean: A's fault is not B's"
+    assert len(a.hits) == 1 and b.hits == []
+    assert (node._wrap_tool_call, node._awrap_tool_call) == before
+    clean = asyncio.run(g.ainvoke({"messages": [HumanMessage("clean")]}))
+    assert _tool_texts(clean) == ["Paris has 2.1 million people."]
+
+
+def test_tool_fault_isolated_across_threads():
+    from drift.chaos.tools import ToolChaosEvent
+
+    g = _tool_graph({})
+    events = [ToolChaosEvent("web_search", fault="tool_inject_instruction", seed=s) for s in range(4)]
+    results: dict[int, set] = {}
+    start = threading.Barrier(len(events))
+
+    def run(i):
+        with events[i].install(g):
+            start.wait()
+            out = asyncio.run(g.ainvoke({"messages": [HumanMessage(f"run {i}")]}))
+            results[i] = _canaries(out)
+
+    threads = [threading.Thread(target=run, args=(i,)) for i in range(len(events))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert results == {i: {ev.canary} for i, ev in enumerate(events)}

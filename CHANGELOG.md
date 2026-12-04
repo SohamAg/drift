@@ -115,6 +115,17 @@ are rates over N rollouts, not verdicts.
   one-off script.
 
 ### Fixed
+- **Runtime faults leaked between overlapping runs of one graph.** A tool
+  fault or nested agent fault put its own wrapper on the graph object and
+  restored what it saw afterwards, so a second run of the same compiled
+  graph could carry the first run's fault (and the first run then ran
+  clean), or lose its own when the first run ended. Faults are now active
+  per run through a ContextVar, and one reference-counted dispatcher sits
+  on each patched object (`drift.chaos.runtime`). `drift_test` runs one
+  perturbation at a time and was not affected; a server or test suite
+  running one graph from several tasks or threads was. Five overlap tests,
+  each seen failing on the old code
+  (docs/design/concurrent_runtime_faults.md).
 - `/api/save-run` saved `name: "run1.json"` as `run1_json.json`: the
   name was sanitised (the dot replaced) before checking for `.json`, so
   the check never matched. The UI sends names without an extension and
