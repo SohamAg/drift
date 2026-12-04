@@ -115,6 +115,11 @@ are rates over N rollouts, not verdicts.
   one-off script.
 
 ### Fixed
+- `/api/save-run` saved `name: "run1.json"` as `run1_json.json`: the
+  name was sanitised (the dot replaced) before checking for `.json`, so
+  the check never matched. The UI sends names without an extension and
+  was not affected; API callers were. Found while testing the Overview's
+  token totals.
 - **Detectors on two-level hierarchies.** Reading every fire on a live
   run of langgraph-supervisor's multi-level example (gpt-4o-mini, 25
   runs) found three false-positive sources, none visible on the

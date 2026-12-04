@@ -119,3 +119,15 @@ def test_delete_rejects_non_json_extension(
     resp = client.delete("/api/results/notes.txt")
     assert resp.status_code == 400
     assert target.exists()  # rejected, not deleted
+
+
+@pytest.mark.parametrize("name, saved", [
+    ("run1.json", "run1.json"),          # was run1_json.json
+    ("run1.JSON", "run1.json"),
+    ("run1", "run1.json"),
+    ("my app.v2", "my_app_v2.json"),
+    ("../../etc/passwd", "etc_passwd.json"),
+])
+def test_save_run_keeps_the_name_the_caller_gave(client: TestClient, name: str, saved: str) -> None:
+    rel_path = _save_a_run(client, name=name)
+    assert rel_path.rsplit("/", 1)[-1] == saved

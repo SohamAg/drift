@@ -1299,11 +1299,13 @@ def create_app() -> FastAPI:
         import time
 
         safe_group = re.sub(r"[^A-Za-z0-9_-]+", "_", req.group or "web_saved").strip("_") or "web_saved"
-        safe_name = re.sub(r"[^A-Za-z0-9_-]+", "_", req.name or "").strip("_")
+        # Drop a .json the caller gave before replacing unsafe characters;
+        # sanitising first turned "run1.json" into "run1_json.json".
+        stem = re.sub(r"\.json$", "", (req.name or "").strip(), flags=re.I)
+        safe_name = re.sub(r"[^A-Za-z0-9_-]+", "_", stem).strip("_")
         if not safe_name:
             safe_name = f"run_{int(time.time())}"
-        if not safe_name.endswith(".json"):
-            safe_name += ".json"
+        safe_name += ".json"
 
         out_dir = (RESULTS_DIR / safe_group).resolve()
         if not str(out_dir).startswith(str(RESULTS_DIR.resolve())):
