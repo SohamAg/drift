@@ -1,0 +1,10 @@
+# Design notes
+
+Longer than an ADR: the problem, what was decided, what was left out, and
+what is still open. ADRs in [`../decisions/`](../decisions/) record the
+decision itself; these record the shape of the work around it.
+
+| Doc | Status |
+|---|---|
+| [fork_edit_replay_v1.md](fork_edit_replay_v1.md) | shipped 2026-07 |
+| [token_usage.md](token_usage.md) | shipped 2026-12-04 |
