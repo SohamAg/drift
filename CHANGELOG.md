@@ -98,6 +98,11 @@ are rates over N rollouts, not verdicts.
   agent faults are planned on `team` and `writer`, and a fault on `team`
   lands on the analyst's message before the writer reads it.
 
+- `scripts/measure_detectors.py --file PATH` measures only the named
+  result files, and `--fires` prints every fire without naming the
+  detectors: reading one new live run's fires (ADR-0011) without a
+  one-off script.
+
 ### Fixed
 - **Detectors on two-level hierarchies.** Reading every fire on a live
   run of langgraph-supervisor's multi-level example (gpt-4o-mini, 25

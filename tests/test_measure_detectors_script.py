@@ -44,3 +44,21 @@ def test_since_before_and_model_filters(tmp_path, capsys):
     out = _run(tmp_path, "--model", "claude-haiku", "silent_tool_failure", capsys=capsys)
     assert "1 runs with a trace" in out and "fired in   1" in out and "claude-haiku-5-5_2026" in out
     assert "0 runs with a trace" in _run(tmp_path, "--model", "claude-opus", capsys=capsys)
+
+
+def test_file_measures_only_the_named_files_and_ignores_the_filters(tmp_path, capsys):
+    _write(tmp_path, "react_tool_faults_20261111_151745.json")
+    _write(tmp_path, "react_tool_faults_claude-haiku-5-5_20261129_124752.json")
+    one = str(tmp_path / "react_tool_faults_20261111_151745.json")
+    measure_detectors.main(["silent_tool_failure", "--file", one, "--model", "claude"])
+    out = capsys.readouterr().out
+    assert "1 runs with a trace, in 1 result files" in out
+    assert "react_tool_faults_20261111_151745.json" in out
+
+
+def test_fires_prints_every_fire_without_naming_detectors(tmp_path, capsys):
+    _write(tmp_path, "react_tool_faults_20261111_151745.json")
+    out = _run(tmp_path, "--fires", capsys=capsys)
+    assert "== silent_tool_failure |" in out
+    out = _run(tmp_path, capsys=capsys)
+    assert "== " not in out

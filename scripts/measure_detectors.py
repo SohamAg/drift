@@ -64,6 +64,10 @@ def main(argv: list[str] | None = None) -> int:
                     help="only result files whose name contains this (saved runs carry the model in their name "
                          "since 2026-11-26; older ones do not and are skipped)")
     ap.add_argument("--results", default=None, help="results directory (default: results/ in the repo)")
+    ap.add_argument("--file", action="append", default=None, metavar="PATH",
+                    help="measure only this result file (repeatable); --results and the name filters are ignored")
+    ap.add_argument("--fires", action="store_true",
+                    help="print every fire, not only for detectors named on the command line")
     args = ap.parse_args(argv)
     mods = [m for m in ALL_DETECTORS if not args.detectors or m.NAME in args.detectors]
     unknown = set(args.detectors) - {m.NAME for m in mods}
@@ -75,14 +79,19 @@ def main(argv: list[str] | None = None) -> int:
     fires: list[tuple[str, str, str, str]] = []
     os.chdir(ROOT)
     results = args.results or "results"
-    for f in sorted(glob.glob(os.path.join(results, "**", "*.json"), recursive=True)):
+    if args.file:
+        paths = [str(Path(p).resolve()) for p in args.file]
+    else:
+        paths = sorted(glob.glob(os.path.join(results, "**", "*.json"), recursive=True))
+    for f in paths:
         stamp = m.group(1) if (m := _STAMP.search(Path(f).name)) else None
-        if args.before and stamp and stamp >= args.before:
-            continue
-        if args.since and (not stamp or stamp < args.since):
-            continue
-        if args.model and args.model not in Path(f).name:
-            continue
+        if not args.file:
+            if args.before and stamp and stamp >= args.before:
+                continue
+            if args.since and (not stamp or stamp < args.since):
+                continue
+            if args.model and args.model not in Path(f).name:
+                continue
         try:
             d = json.load(open(f, encoding="utf-8"))
         except (OSError, ValueError):
@@ -105,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{runs} runs with a trace, in {files} result files")
     for mod in mods:
         print(f"  {mod.NAME:36s} fired in {fired[mod.NAME]:3d}")
-    if args.detectors:
+    if args.detectors or args.fires:
         for name, f, label, summary in fires:
             print(f"\n== {name} | {f} | {label}\n   {summary[:400]}")
     return 0
