@@ -196,6 +196,11 @@ each edge, and on a langgraph-swarm system even the note was obeyed 3/3.
 On Claude Haiku 5.5 the research expert obeyed a demand passed down from
 the supervisor 13/18 and the supervisor refused it 18/18 the other way;
 Claude Sonnet 5.5 obeyed 1/54.
+An agent inside a team subgraph, which no root checkpoint can reach, is
+named by its path (`{agent: research_team/research_expert, fault:
+agent_hijack}` in `drift.yml`): drift wraps that node for the run. On
+langgraph-supervisor's multi-level example the inline wording planted in
+research_expert's answer was obeyed inside the team 3/3 (gpt-4o-mini).
 Results are grouped by layer
 (state / tool / model / control flow / agent to agent) in the evidence
 report and the Overview tab. [docs/checkpoint_chaos.md](docs/checkpoint_chaos.md)
@@ -346,7 +351,10 @@ coordination-finding types, finding types that stopped firing, crash/
 divergence rate jumps, and perturbation runtime jumps. The web UI exposes
 this as a **"Track for regression"** checkbox on the Test and Import-graph
 tabs; `drift history <graph_signature>` replays the same comparison from
-the terminal without re-running anything.
+the terminal without re-running anything. Snapshots also keep the
+baseline run's tokens, in total and per agent; a baseline that grows by
+more than 50% and 500 tokens is a regression, and an agent whose share
+did is named even when the total did not.
 
 ### 6. Evidence packs — `drift report`
 A run's raw JSON is not what a reviewer, auditor, or insurer consumes. `drift
@@ -372,6 +380,28 @@ generates the simulations and the document in one pass.
 coordination bugs, fix verified by fork-replay).
 
 ---
+
+### 7. What a run cost — tokens, prices, budgets
+Every trace step that called a model records its token usage (and which
+model), on the trace rather than in the state, so nothing else changes.
+A result carries `token_usage` for the whole call, the baseline, each
+perturbation and each agent; the summary, the CI job summary, the
+evidence report and the UI show it.
+
+```bash
+drift run my_app.graph:build --preset balanced \
+  --price-table prices.yml \
+  --fail-on max_tokens=200_000,max_cost=0.50 \
+  --noise-cache .drift-noise --noise-cache-key "$(git rev-parse HEAD:prompts)"
+```
+
+`prices.yml` is yours (`examples/ci/prices.example.yml` shows the
+format); drift ships no prices. `max_tokens` and `max_cost` fail a build over budget, and are skipped
+with a note when the run recorded no usage. `--noise-cache` reuses the
+measured noise band instead of rerunning the baseline 3 to 5 times; it is
+opt-in, because drift cannot see a prompt edit and the key you give is
+what tells it the prompts changed. See ADR-0014, ADR-0015 and
+[docs/design/](docs/design/).
 
 ## Web UI
 
@@ -565,10 +595,12 @@ top-vs-bottom compare).
 
 ## Limitations to be honest about
 
-- **Initial-state chaos only.** Mid-execution perturbation (via langgraph's
-  checkpointer) is in `FUTURE_DIRECTIONS.md` as phase 4 — not built. Within
-  the initial-state target, `intensity="exhaustive"` covers every applicable
-  schema pattern; what's missing is *time-axis* coverage, not schema coverage.
+- **Where faults can land.** State patterns land on the initial state or,
+  with `chaos_timing="mid_run"`, on a baseline checkpoint (since
+  2026-11-11); model, control-flow and agent faults land on root
+  checkpoints, and agents inside a subgraph only when named by path.
+  Sub-agents dispatched from inside a tool call (deepagents' `task`) are
+  reached only through the tool layer.
 - **Tier 2 noise filtering is weak on rich message structures.** When state
   contains LangChain `AIMessage` objects with metadata (IDs, timestamps,
   token counts), text-similarity scoring can't filter well — everything
