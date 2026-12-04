@@ -17,7 +17,13 @@ perturbation runtime deltas.
 Deliberately NOT built here (out of scope for this pass):
   - cross-run caching / skip-unchanged (FUTURE_DIRECTIONS calls this a
     separate "side effect" win, not the regression signal itself)
-  - token/cost tracking (AdapterResult doesn't capture token counts yet)
+
+Token usage (added 2026-12-04): snapshots record the baseline run's total
+tokens and the mean tokens per perturbation rollout, and compare() flags
+the baseline growing by more than TOKEN_REGRESSION_THRESHOLD_PCT and at
+least TOKEN_REGRESSION_MIN_DELTA tokens. The baseline is the comparison
+because it is the same input every time; a perturbed run's tokens depend
+on what the fault did.
 """
 from __future__ import annotations
 
@@ -43,6 +49,12 @@ DURATION_REGRESSION_THRESHOLD_PCT = 0.50
 # +281%, +296% on ticket_triage, failing the "second run doesn't regress"
 # test ~1 run in 3). A relative threshold alone measures the OS, not the graph.
 DURATION_REGRESSION_MIN_DELTA_S = 0.5
+
+# The same input to the same model varies in output length from run to
+# run; +50% and at least 500 tokens is well above that and still catches
+# "the prompt edit doubled what the researcher sends the model".
+TOKEN_REGRESSION_THRESHOLD_PCT = 0.50
+TOKEN_REGRESSION_MIN_DELTA = 500
 
 
 @dataclass
@@ -75,6 +87,10 @@ class RunSnapshot:
     n_perturbations: int = 0          # perturbations actually RUN (≤ patterns_total)
     perturbation_rollouts: int = 1    # runs per perturbed input
     n_intermittent: int = 0           # perturbations whose rollouts disagreed
+    # Added 2026-12-04. 0 means "not recorded" (an older snapshot, or a
+    # graph whose runs carry no usage), and compare() skips the check.
+    baseline_tokens: int = 0
+    mean_perturbation_tokens: float = 0.0
 
     @property
     def rate_denominator(self) -> int:
@@ -99,6 +115,36 @@ def _ran(fault_fired: Any) -> bool:
     and its ~0s duration would drag the mean runtime down. Snapshots count
     only perturbations that ran."""
     return fault_fired is not False
+
+
+def _usage(trace: Any) -> dict | None:
+    from drift.adapters.usage import run_usage
+
+    return run_usage(trace if isinstance(trace, list) else None)
+
+
+def _shaped_usage(run: Any) -> dict | None:
+    """A shaped run's usage: its `token_usage` key, else summed from its
+    trace (files written before the key existed)."""
+    if not isinstance(run, dict):
+        return None
+    u = run.get("token_usage")
+    return u if isinstance(u, dict) else _usage(run.get("trace"))
+
+
+def _total(usage: dict | None) -> int:
+    return int((usage or {}).get("total_tokens") or 0)
+
+
+def _rollouts_of(p: Any) -> list:
+    rollouts = getattr(p, "all_rollouts", None)
+    return list(rollouts()) if callable(rollouts) else [p]
+
+
+def _mean_tokens(runs: list, usage_of: Any) -> float:
+    """Mean total tokens over the runs that recorded any; 0.0 if none did."""
+    totals = [_total(u) for u in map(usage_of, runs) if u]
+    return (sum(totals) / len(totals)) if totals else 0.0
 
 
 def snapshot_from_result(result: Any, graph_signature: str) -> RunSnapshot:
@@ -137,6 +183,10 @@ def snapshot_from_result(result: Any, graph_signature: str) -> RunSnapshot:
         n_perturbations=len(ran),
         perturbation_rollouts=int(getattr(result, "perturbation_rollouts", 1) or 1),
         n_intermittent=int(getattr(result, "n_intermittent", 0) or 0),
+        baseline_tokens=_total(_usage(getattr(result.baseline, "trace", None))),
+        mean_perturbation_tokens=_mean_tokens(
+            [r for p in ran for r in _rollouts_of(p)], lambda r: _usage(getattr(r, "trace", None))
+        ),
     )
 
 
@@ -175,6 +225,10 @@ def snapshot_from_shaped(shaped: dict[str, Any], graph_signature: str | None = N
         n_perturbations=len(perts),
         perturbation_rollouts=int(shaped.get("perturbation_rollouts") or 1),
         n_intermittent=sum(1 for p in perts if p.get("is_intermittent")),
+        baseline_tokens=_total(_shaped_usage(base)),
+        mean_perturbation_tokens=_mean_tokens(
+            [r for p in perts for r in [p, *(p.get("rollouts") or [])]], _shaped_usage,
+        ),
     )
 
 
@@ -230,6 +284,7 @@ class RegressionReport:
     diverge_rate_delta: float = 0.0
     judge_calls_delta: int = 0
     duration_delta_pct: float | None = None
+    baseline_tokens_delta_pct: float | None = None
     flags: list[RegressionFlag] = field(default_factory=list)
 
     @property
@@ -295,6 +350,18 @@ def compare(current: RunSnapshot, history: list[RunSnapshot]) -> RegressionRepor
                 "regression", f"mean perturbation runtime up {duration_pct:+.0%} vs last run"
             )
         )
+    tokens_pct: float | None = None
+    if previous.baseline_tokens and current.baseline_tokens:
+        tokens_pct = (current.baseline_tokens - previous.baseline_tokens) / previous.baseline_tokens
+        grew = current.baseline_tokens - previous.baseline_tokens
+        if tokens_pct > TOKEN_REGRESSION_THRESHOLD_PCT and grew >= TOKEN_REGRESSION_MIN_DELTA:
+            flags.append(
+                RegressionFlag(
+                    "regression",
+                    f"baseline run used {current.baseline_tokens:,} tokens, up {tokens_pct:+.0%} "
+                    f"from {previous.baseline_tokens:,} on the last run",
+                )
+            )
     if current.perturbation_rollouts > 1 and current.n_intermittent > previous.n_intermittent:
         flags.append(
             RegressionFlag(
@@ -321,6 +388,7 @@ def compare(current: RunSnapshot, history: list[RunSnapshot]) -> RegressionRepor
         diverge_rate_delta=diverge_delta,
         judge_calls_delta=judge_delta,
         duration_delta_pct=duration_pct,
+        baseline_tokens_delta_pct=tokens_pct,
         flags=flags,
     )
 

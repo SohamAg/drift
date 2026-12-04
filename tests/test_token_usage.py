@@ -162,3 +162,56 @@ def test_shaped_result_carries_tokens_per_run_and_per_agent():
     assert shaped["token_usage"] == result.token_usage
     for p in shaped["perturbations"]:
         assert "token_usage" in p
+
+
+# ---- regression tracking ----------------------------------------------------
+
+def _snap(ts: float, baseline_tokens: int):
+    from drift.regression import RunSnapshot
+
+    return RunSnapshot(
+        graph_signature="g", timestamp=ts, intensity="light", patterns_total=4,
+        n_crashed=0, n_diverged=0, n_unchanged=4, n_judge_findings=0,
+        n_coordination_findings=0, n_perturbations=4, baseline_tokens=baseline_tokens,
+    )
+
+
+def test_regression_flags_baseline_token_growth():
+    from drift.regression import compare
+
+    rep = compare(_snap(2, 3000), [_snap(1, 1000)])
+    assert rep.is_regression
+    assert rep.baseline_tokens_delta_pct == 2.0
+    assert any("3,000 tokens" in f.summary for f in rep.flags)
+
+
+def test_regression_ignores_small_or_unrecorded_token_changes():
+    from drift.regression import compare
+
+    assert not compare(_snap(2, 1400), [_snap(1, 1000)]).is_regression   # +40%
+    assert not compare(_snap(2, 900), [_snap(1, 500)]).is_regression     # +80% but only 400
+    assert compare(_snap(2, 5000), [_snap(1, 0)]).baseline_tokens_delta_pct is None  # old snapshot
+
+
+def test_snapshot_records_tokens_from_result_and_shaped():
+    from drift.adapters.serialize import shape_adapter_result
+    from drift.regression import snapshot_from_result, snapshot_from_shaped
+
+    result = drift_test(
+        graph=_flat_graph(),
+        initial_state={"messages": [HumanMessage("hi")], "topic": "bees"},
+        intensity="light",
+        max_perturbations=2,
+    )
+    snap = snapshot_from_result(result, "g")
+    assert snap.baseline_tokens == 350
+    shaped = shape_adapter_result(
+        result, graph_meta={"name": "g", "description": "", "agents": []},
+        seed=0, judge="none", judge_model=None, user_guidelines=[],
+    )
+    again = snapshot_from_shaped(shaped)
+    assert again.baseline_tokens == 350
+    assert again.mean_perturbation_tokens == snap.mean_perturbation_tokens
+    # a file written before token_usage existed: summed from the trace
+    shaped["baseline"].pop("token_usage")
+    assert snapshot_from_shaped(shaped).baseline_tokens == 350

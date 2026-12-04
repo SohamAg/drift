@@ -20,6 +20,11 @@ are rates over N rollouts, not verdicts.
   `token_usage` at the top, on the baseline and on every perturbation,
   and `baseline.token_usage_by_agent`, keyed by sub-agent name when the
   step has one.
+- **Regression tracking flags token growth.** Snapshots record the
+  baseline run's tokens and the mean per perturbation rollout; a baseline
+  that grows by more than 50% and at least 500 tokens since the last run
+  is a regression ("baseline run used 3,000 tokens, up +200% from 1,000").
+  Older snapshots without tokens are skipped, not compared against zero.
 
 ## Unreleased — 2026-11-28
 
