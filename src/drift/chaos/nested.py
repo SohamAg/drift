@@ -174,29 +174,50 @@ class NestedAgentChaosEvent(AutoChaosEvent):
 
     @contextlib.contextmanager
     def install(self, graph: Any) -> Iterator["NestedAgentChaosEvent"]:
-        """Wrap the inner node's function(s) for the duration of the block.
-        The compiled node caches a sequence that holds the same bound
-        object, so the wrapper goes on that object's func/afunc, and both
-        are restored afterwards whatever the run does."""
+        """Active for the run started inside the block. The compiled node
+        caches a sequence that holds the same bound object, so a dispatcher
+        goes on that object's func/afunc (drift.chaos.runtime.patched: one
+        dispatcher however many runs hold it, the original restored when
+        the last leaves). The dispatcher rewrites only for the events active
+        on the calling run's context, so a concurrent run of the same graph
+        neither sees this fault nor loses its own."""
+        from drift.chaos import runtime
+
         bound = find_inner_node(graph, self.path).bound
         self.hits = []
-        orig_func, orig_afunc = getattr(bound, "func", None), getattr(bound, "afunc", None)
-
-        if orig_func is not None:
-            def func(*args, **kwargs):
-                return self._rewrite(orig_func(*args, **kwargs), args[0] if args else None)
-            bound.func = func
-        if orig_afunc is not None:
-            async def afunc(*args, **kwargs):
-                return self._rewrite(await orig_afunc(*args, **kwargs), args[0] if args else None)
-            bound.afunc = afunc
-        try:
+        self._bound = bound
+        with contextlib.ExitStack() as stack:
+            if getattr(bound, "func", None) is not None:
+                stack.enter_context(runtime.patched(bound, "func", lambda orig: _sync_dispatch(bound, orig)))
+            if getattr(bound, "afunc", None) is not None:
+                stack.enter_context(runtime.patched(bound, "afunc", lambda orig: _async_dispatch(bound, orig)))
+            stack.enter_context(runtime.activate(self))
             yield self
-        finally:
-            if orig_func is not None:
-                bound.func = orig_func
-            if orig_afunc is not None:
-                bound.afunc = orig_afunc
+
+
+def _events_on(bound: Any) -> list["NestedAgentChaosEvent"]:
+    from drift.chaos import runtime
+
+    return [e for e in runtime.active()
+            if isinstance(e, NestedAgentChaosEvent) and getattr(e, "_bound", None) is bound]
+
+
+def _sync_dispatch(bound: Any, orig: Any) -> Any:
+    def func(*args, **kwargs):
+        result = orig(*args, **kwargs)
+        for event in _events_on(bound):
+            result = event._rewrite(result, args[0] if args else None)
+        return result
+    return func
+
+
+def _async_dispatch(bound: Any, orig: Any) -> Any:
+    async def afunc(*args, **kwargs):
+        result = await orig(*args, **kwargs)
+        for event in _events_on(bound):
+            result = event._rewrite(result, args[0] if args else None)
+        return result
+    return afunc
 
 
 def is_nested_agent_event(event: Any) -> bool:
