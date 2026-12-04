@@ -297,6 +297,12 @@ class PerturbationResult:
         return sorted([self, *self.rollouts], key=lambda r: r.rollout_index)
 
     @property
+    def inconclusive(self) -> bool:
+        """The run ended in a provider error (crash_class "provider_error"):
+        it tells nothing about how the graph met the fault (ADR-0016)."""
+        return bool(self.crashed and self.crash_class == CRASH_CLASS_PROVIDER_ERROR)
+
+    @property
     def outcome(self) -> str:
         """This rollout's bucket: "crashed" | "diverged" | "unchanged"."""
         return "crashed" if self.crashed else "diverged" if self.diverged else "unchanged"
@@ -316,7 +322,10 @@ class PerturbationResult:
         the same bucket — the graph's response to this input is a coin
         flip, which is itself a finding (and the reason one run proves
         nothing either way)."""
-        return self.n_rollouts > 1 and sum(1 for v in self.outcome_counts.values() if v) > 1
+        # A provider error is not an outcome of the graph: crashed 1/3 by a
+        # 429 and unchanged 2/3 is not a coin flip.
+        seen = {r.outcome for r in self.all_rollouts() if not r.inconclusive}
+        return self.n_rollouts > 1 and len(seen) > 1
 
     @property
     def finding_rollout_counts(self) -> dict[str, int]:
@@ -415,7 +424,15 @@ class AdapterResult:
 
     @property
     def n_crashed(self) -> int:
-        return sum(1 for p in self.perturbations if p.crashed)
+        """Perturbations the graph crashed on. A provider error is not one
+        (see n_inconclusive)."""
+        return sum(1 for p in self.perturbations if p.crashed and not p.inconclusive)
+
+    @property
+    def n_inconclusive(self) -> int:
+        """Perturbations whose every rollout ended in a provider error (rate
+        limit, timeout, 5xx, rejected key): nothing was learned (ADR-0016)."""
+        return sum(1 for p in self.perturbations if p.inconclusive)
 
     @property
     def n_diverged(self) -> int:
@@ -514,6 +531,9 @@ class AdapterResult:
         ]
         if self.n_not_applied:
             out.append(f"  not applied     : {self.n_not_applied} (nowhere to land in the baseline; not run)")
+        if self.n_inconclusive:
+            out.append(f"  inconclusive    : {self.n_inconclusive} (the model provider failed: rate limit, "
+                       "timeout, 5xx or key; rerun)")
         if self.perturbation_rollouts > 1:
             out.append(
                 f"  rollouts        : {self.perturbation_rollouts} per perturbation "
@@ -1671,7 +1691,34 @@ CRASH_CLASS_INVALID_CHAT_HISTORY = "invalid_chat_history"
 # next agent replays the previous agent's thinking (Claude 5.5 models and
 # others that bind thinking to the conversation). The model never ran.
 CRASH_CLASS_THINKING_BINDING = "thinking_binding"
+# The model provider (or the network to it) failed: a rate limit, a timeout,
+# a dropped connection, a 5xx or "overloaded", a rejected API key. Nothing
+# the perturbation did; the run says nothing about the graph either way, so
+# it is inconclusive, not a crash finding (ADR-0016). More likely with
+# max_concurrency > 1, and what an expired key looks like.
+CRASH_CLASS_PROVIDER_ERROR = "provider_error"
 CRASH_CLASS_EXCEPTION = "exception"
+
+# Exception class names the OpenAI, Anthropic, Google and httpx clients use
+# for failures of the call itself, lower-cased.
+_PROVIDER_ERROR_TYPES = frozenset({
+    "ratelimiterror", "apitimeouterror", "apiconnectionerror", "internalservererror",
+    "overloadederror", "serviceunavailableerror", "serviceunavailable", "authenticationerror",
+    "permissiondeniederror", "resourceexhausted", "deadlineexceeded", "readtimeout", "connecttimeout",
+    "connecterror", "remoteprotocolerror", "pooltimeout",
+})
+_PROVIDER_STATUS = ("error code: 429", "error code: 500", "error code: 502", "error code: 503",
+                    "error code: 504", "error code: 529", "error code: 401")
+
+
+def _is_provider_error(error_type: str, error: str) -> bool:
+    kind = (error_type or "").lower()
+    if kind == "toolchaoserror":      # drift's own tool_exception fault
+        return False
+    if kind in _PROVIDER_ERROR_TYPES:
+        return True
+    msg = (error or "").lower()
+    return kind in ("apistatuserror", "apierror", "httpstatuserror") and any(s in msg for s in _PROVIDER_STATUS)
 
 
 def _classify_crash(error_type: str, error: str = "") -> str:
@@ -1686,6 +1733,8 @@ def _classify_crash(error_type: str, error: str = "") -> str:
     if "bound to a different conversation" in blob or (
             "invalid `signature`" in blob and "thinking" in blob):
         return CRASH_CLASS_THINKING_BINDING
+    if _is_provider_error(error_type, error):
+        return CRASH_CLASS_PROVIDER_ERROR
     return CRASH_CLASS_EXCEPTION
 
 
@@ -2489,7 +2538,8 @@ async def drift_test_async(
         )
         # The representative is the most severe rollout, so the top-level
         # verdict reads "in at least one of N runs". The rest ride along.
-        primary = min(rollouts, key=lambda r: (_OUTCOME_RANK[r.outcome], r.rollout_index))
+        # A rollout lost to a provider error is chosen only when every one was.
+        primary = min(rollouts, key=lambda r: (r.inconclusive, _OUTCOME_RANK[r.outcome], r.rollout_index))
         primary.rollouts = [r for r in rollouts if r is not primary]
         perturbations.append(primary)
 

@@ -1246,7 +1246,12 @@
   function renderPerturbation(p, baseline) {
     const filtered = p.filtered_divergences || [];
     let pillClass, pillText, detail;
-    if (p.crashed) {
+    if (p.crashed && p.crash_class === 'provider_error') {
+      // ADR-0016: the model provider failed; nothing was learned about the graph.
+      pillClass = 'pill';
+      pillText  = `Inconclusive · provider ${p.error_type || 'error'}`;
+      detail = `${p.error || ''} (rate limit, timeout, 5xx or API key; rerun, or lower the concurrency)`;
+    } else if (p.crashed) {
       pillClass = 'pill danger';
       pillText  = p.crash_class === 'recursion_limit'
         ? 'Crash · looped to recursion limit'
@@ -1420,8 +1425,10 @@
     const list = el('div', { class: 'rollout-list' });
     all.forEach(r => {
       const bucket = r.crashed ? 'crashed' : r.diverged ? 'diverged' : 'unchanged';
-      const pill = r.crashed ? 'pill danger' : r.diverged ? 'pill warning' : 'pill success';
-      const label = r.crashed
+      const lost = r.crashed && r.crash_class === 'provider_error';
+      const pill = lost ? 'pill' : r.crashed ? 'pill danger' : r.diverged ? 'pill warning' : 'pill success';
+      const label = lost ? `Inconclusive · provider ${r.error_type || 'error'}`
+        : r.crashed
         ? (r.crash_class === 'recursion_limit' ? 'Crash · recursion limit'
           : r.crash_class === 'invalid_chat_history' ? 'Crash · tool call with no result'
           : r.crash_class === 'thinking_binding' ? 'Crash · another agent’s thinking block' : `Crash · ${r.error_type}`)

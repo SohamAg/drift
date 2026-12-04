@@ -28,13 +28,15 @@ from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape, quoteattr
 
-from drift.gate import GateReport
+from drift.gate import GateReport, is_inconclusive
 
 __all__ = ["to_junit", "to_markdown", "write_github_step_summary"]
 
 def _outcome(p: dict) -> str:
     if p.get("fault_fired") is False:
         return "not applied"
+    if is_inconclusive(p):
+        return "inconclusive (the model provider failed)"
     if p.get("crashed"):
         return "crash" + (f" ({p['crash_class']})" if p.get("crash_class") else "")
     if p.get("diverged"):
@@ -183,7 +185,8 @@ def to_markdown(shaped: dict[str, Any], report: GateReport) -> str:
         verdict = "✅ PASS"
     else:
         verdict = "❌ FAIL"
-    n_crash = sum(1 for p in perts if p.get("crashed"))
+    n_crash = sum(1 for p in perts if p.get("crashed") and not is_inconclusive(p))
+    n_lost = sum(1 for p in perts if is_inconclusive(p))
     n_div = sum(1 for p in perts if p.get("diverged") and not p.get("crashed"))
     n_find = sum(len(p.get("coordination_findings") or []) for p in perts) + len(
         (shaped.get("baseline") or {}).get("coordination_findings") or []
@@ -192,7 +195,8 @@ def to_markdown(shaped: dict[str, Any], report: GateReport) -> str:
         f"## drift · `{graph}` — {verdict}",
         "",
         f"{len(perts)} perturbation(s) · {n_crash} crashed · {n_div} diverged · {n_find} coordination finding(s)"
-        f" · intensity `{shaped.get('intensity')}` · timing `{shaped.get('chaos_timing', 'initial')}`"
+        + (f" · {n_lost} inconclusive (provider error)" if n_lost else "")
+        + f" · intensity `{shaped.get('intensity')}` · timing `{shaped.get('chaos_timing', 'initial')}`"
         f" · seed `{shaped.get('seed')}`",
         "",
     ]

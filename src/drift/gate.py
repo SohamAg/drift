@@ -49,6 +49,11 @@ Thresholds are fractions of the perturbations that ran, not of the schema's
 pattern count, so a run with `max_perturbations=4` is judged on those 4. A
 fault reported "not applied" (fault_fired False) never ran and is excluded.
 
+A perturbation lost to the model provider (crash_class "provider_error":
+a rate limit, timeout, 5xx, rejected key) is excluded the same way, but
+never passed silently: with any rule given, the report carries a
+`provider_error` violation saying the run must be repeated (ADR-0016).
+
 A gate never passes vacuously: when rules are given and the run scheduled
 ZERO perturbations (a light intensity on a one-field schema can do that),
 the report carries a `no_perturbations` violation. Nothing was tested, so
@@ -202,6 +207,14 @@ def _run_tokens(shaped: dict[str, Any]) -> int | None:
     return int(total["total_tokens"]) if total else None
 
 
+def is_inconclusive(p: dict) -> bool:
+    """A shaped perturbation whose run the model provider lost. Files from
+    before 2026-12-04 lack the `inconclusive` key; the crash class says it."""
+    if "inconclusive" in p:
+        return bool(p.get("inconclusive"))
+    return bool(p.get("crashed")) and p.get("crash_class") == "provider_error"
+
+
 def _finding_types(findings: list[dict] | None) -> list[str]:
     return [str(f.get("failure_type", "")) for f in (findings or [])]
 
@@ -215,12 +228,24 @@ def evaluate(shaped: dict[str, Any], rules: list[str], previous: dict[str, Any] 
     # never run. It is not a perturbation the graph survived: leave it out
     # of every count and rate (it would dilute max_crash_rate), and do not
     # let a run where nothing landed pass.
-    perts = [p for p in every if p.get("fault_fired") is not False]
-    not_applied = len(every) - len(perts)
+    applied = [p for p in every if p.get("fault_fired") is not False]
+    not_applied = len(every) - len(applied)
+    # Lost to the model provider (ADR-0016): not a result about the graph.
+    lost = [p for p in applied if is_inconclusive(p)]
+    perts = [p for p in applied if not is_inconclusive(p)]
     baseline: dict = dict(shaped.get("baseline") or {})
     n = len(perts)
     violations: list[Violation] = []
-    if rules and n == 0:
+    if rules and lost:
+        kinds = sorted({str(p.get("error_type") or "error") for p in lost})
+        violations.append(Violation(
+            "provider_error",
+            f"{len(lost)} perturbation(s) could not be tested: the model provider failed "
+            f"({', '.join(kinds)}). Not a result about the graph; rerun (lower --concurrency, "
+            "or check the API key)",
+            [str(p.get("event_name", "?")) for p in lost],
+        ))
+    if rules and n == 0 and not lost:
         violations.append(Violation(
             "no_perturbations",
             (f"none of the {not_applied} scheduled fault(s) could be applied to this run, so nothing was tested"
@@ -358,7 +383,7 @@ def _unseen_crashes(shaped: dict, previous: dict) -> list[str]:
     """Crashing perturbations whose event name the previous result never ran."""
     before = {str(p.get("event_name")) for p in previous.get("perturbations") or []}
     return [str(p.get("event_name")) for p in shaped.get("perturbations") or []
-            if p.get("crashed") and str(p.get("event_name")) not in before]
+            if p.get("crashed") and not is_inconclusive(p) and str(p.get("event_name")) not in before]
 
 
 def _against_violations(shaped: dict, previous: dict, rules: list[str]) -> list[Violation]:
@@ -380,7 +405,7 @@ def _against_violations(shaped: dict, previous: dict, rules: list[str]) -> list[
     if "new_crash" in rules:
         before = {str(p.get("event_name")): bool(p.get("crashed")) for p in previous.get("perturbations") or []}
         hit = [str(p.get("event_name")) for p in perts
-               if p.get("crashed") and before.get(str(p.get("event_name"))) is False]
+               if p.get("crashed") and not is_inconclusive(p) and before.get(str(p.get("event_name"))) is False]
         base_new = bool((shaped.get("baseline") or {}).get("crashed")) and not (previous.get("baseline") or {}).get("crashed")
         if hit or base_new:
             what = f"{len(hit)} perturbation(s) crash that ran clean before" if hit else ""

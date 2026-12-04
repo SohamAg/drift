@@ -163,7 +163,9 @@ def snapshot_from_result(result: Any, graph_signature: str) -> RunSnapshot:
     finding_types: Counter[str] = Counter()
     for f in result.baseline.coordination_findings:
         finding_types[f.get("failure_type", "unknown")] += 1
-    ran = [p for p in result.perturbations if _ran(getattr(p, "fault_fired", None))]
+    applied = [p for p in result.perturbations if _ran(getattr(p, "fault_fired", None))]
+    # lost to the model provider: neither a crash nor a run (ADR-0016)
+    ran = [p for p in applied if not getattr(p, "inconclusive", False)]
     for p in ran:
         for f in p.coordination_findings:
             finding_types[f.get("failure_type", "unknown")] += 1
@@ -172,7 +174,7 @@ def snapshot_from_result(result: Any, graph_signature: str) -> RunSnapshot:
     mean_duration = sum(durations) / len(durations) if durations else 0.0
     # a fault that was not applied never crashed or diverged: it sits in
     # result.n_unchanged, so take it out of there
-    n_not_applied = len(result.perturbations) - len(ran)
+    n_not_applied = len(result.perturbations) - len(applied)
 
     return RunSnapshot(
         graph_signature=graph_signature,
@@ -206,7 +208,10 @@ def snapshot_from_shaped(shaped: dict[str, Any], graph_signature: str | None = N
     saved runs) — what `drift gate --against previous.json` compares. Counts
     are recomputed from the perturbation list so hand-trimmed or older files
     still compare on the same footing."""
-    perts = [p for p in shaped.get("perturbations") or [] if _ran(p.get("fault_fired"))]
+    from drift.gate import is_inconclusive
+
+    perts = [p for p in shaped.get("perturbations") or []
+             if _ran(p.get("fault_fired")) and not is_inconclusive(p)]
     base = dict(shaped.get("baseline") or {})
     finding_types: Counter[str] = Counter()
     for f in base.get("coordination_findings") or []:
