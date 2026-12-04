@@ -70,5 +70,7 @@ rollouts (3) and raise it only with headroom on the account.
   start to depend on timing.
 - **Checkpoint forks.** Kept sequential (above). Worth revisiting with a
   test against `SqliteSaver` and `MemorySaver` under concurrent branches.
-- **The dashboard server** does not expose it yet; `drift run` and the
-  Python API do. The Action takes it through `args: --concurrency 3`.
+- ~~The dashboard server~~: done the same night (`4650f5d`): the
+  adapter form's "Runs at once" field, `max_concurrency` on the run
+  endpoints, recorded in the saved JSON. The Action takes it through
+  `args: --concurrency 3`.

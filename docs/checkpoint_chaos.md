@@ -462,6 +462,10 @@ was blocking a skip of a graph's first node.
   dispatched from inside a tool call (deepagents) are still out of reach.
 - The Anthropic key was rejected (401) on 2026-12-04, so the swarm
   question that forces a handoff, and the hierarchy on Claude, wait for
-  a new key.
+  a new key. The runs, their rollout counts and a token
+  budget are planned in
+  [design/cross_model_validation_plan.md](design/cross_model_validation_plan.md),
+  which also sets out which comparisons above k/3 cells can and cannot
+  carry (a 3/3 cell's 95% interval is 0.44 – 1).
 - `skip_node` inside subgraphs: only root nodes are skippable. LangGraph
   cannot write a checkpoint inside a subgraph from the parent.
