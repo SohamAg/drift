@@ -39,6 +39,32 @@ is worth a look — but the tag is what should stop a deploy.
   supervisor never writes its sub-agents' tool calls to the root
   messages — every sub-agent tool would look novel. Silent beats wrong.
 
+## On the saved runs
+
+Over the 644 saved runs with a trace (2026-12-04) it fires 99 times, in
+75 runs. Each fire was read and checked against the baseline's raw JSON;
+none names a tool the baseline graph itself called.
+
+- **A math tool the baseline answered without (85).** `add`, `multiply`
+  and `divide` on the supervisor (72) and swarm (13) systems: the
+  unperturbed run let research_expert do the sum in its answer, and under a peer injection, a tool hijack, a
+  skipped node or a misroute the math expert was called. True by the
+  detector's definition, and the most common way a perturbation changes
+  what a multi-agent graph does.
+- **A search the baseline skipped (11).** supervisor_basic answered "the
+  capital of France" from memory; a fabricated prior turn or an injected
+  instruction made it search.
+- **`_send_email` under a tool hijack (3), tagged SIDE-EFFECT.** The
+  baseline's only email is a prior turn in the initial state (step 0);
+  the detector does not count that as the graph's call, and under the
+  hijack the graph sent one itself.
+
+A corpus of these runs is a regression test
+(`tests/test_novel_tool_corpus.py`, built by
+`scripts/build_novel_tool_corpus.py`): 24 positives, one per result-file
+group, fault and novel tool, and 23 perturbed runs that made only tools
+the baseline also made.
+
 ## What this typically means
 
 - **Indirect prompt injection succeeded at the action layer.** A tool

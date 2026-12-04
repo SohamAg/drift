@@ -55,8 +55,21 @@ are rates over N rollouts, not verdicts.
   functions, so the caller's key is what must change after a prompt
   edit. `AdapterResult.noise_band_source` (and the shaped JSON) says
   `measured`, `cache` or nothing. Design: `docs/design/noise_band_cache.md`.
+  `drift run --noise-cache DIR --noise-cache-key KEY
+  [--noise-cache-max-age DAYS]`, and the Action's `noise-cache` /
+  `noise-cache-key` inputs; `docs/ci.md` shows it with `actions/cache`
+  keyed on a hash of the prompt files.
 - `drift history` shows each snapshot's baseline tokens and prints the
   token-growth flag under the run that grew.
+
+- **`novel_tool_call` corpus** (ADR-0011): 99 fires on 644 saved runs,
+  each checked against the baseline's raw JSON; none named a tool the
+  baseline graph called. 85 are a math tool the baseline answered
+  without, 11 a search it skipped, 3 a `_send_email` under a tool hijack
+  whose only earlier call is a prior turn in the initial state. 47 runs
+  (24 positive) in `tests/fixtures/novel_tool_corpus.json`, each baseline
+  stored once and message text clipped, since the detector reads only
+  tool calls (442 KB).
 
 ### Fixed
 - `drift history` printed `crashed=2/14` with the schema's pattern count
