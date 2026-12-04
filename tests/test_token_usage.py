@@ -139,3 +139,26 @@ def test_drift_test_reports_tokens_for_baseline_and_total():
     total = result.token_usage
     assert total["total_tokens"] >= 350 * (1 + len(ran))
     assert any(line.strip().startswith("tokens") for line in result.summary_lines())
+
+
+def test_shaped_result_carries_tokens_per_run_and_per_agent():
+    import json
+
+    from drift.adapters.serialize import shape_adapter_result
+
+    result = drift_test(
+        graph=_flat_graph(),
+        initial_state={"messages": [HumanMessage("hi")], "topic": "bees"},
+        intensity="light",
+        max_perturbations=2,
+    )
+    shaped = shape_adapter_result(
+        result, graph_meta={"name": "g", "description": "", "agents": []},
+        seed=0, judge="none", judge_model=None, user_guidelines=[],
+    )
+    json.dumps([shaped["token_usage"], shaped["baseline"]["token_usage_by_agent"]])
+    assert shaped["baseline"]["token_usage"]["total_tokens"] == 350
+    assert set(shaped["baseline"]["token_usage_by_agent"]) == {"planner", "writer"}
+    assert shaped["token_usage"] == result.token_usage
+    for p in shaped["perturbations"]:
+        assert "token_usage" in p

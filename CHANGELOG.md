@@ -16,6 +16,10 @@ are rates over N rollouts, not verdicts.
   `PerturbationResult` and `AdapterResult` gain `token_usage`;
   `summary_lines()` prints a tokens line. Graphs run with plain
   `.invoke()` have no trace and report `None`, not zero.
+- The shaped result (`drift run --json`, saved web runs) carries
+  `token_usage` at the top, on the baseline and on every perturbation,
+  and `baseline.token_usage_by_agent`, keyed by sub-agent name when the
+  step has one.
 
 ## Unreleased — 2026-11-28
 

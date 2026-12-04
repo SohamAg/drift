@@ -10,6 +10,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from drift.adapters.usage import run_usage, usage_by_agent
+
 
 def shape_adapter_result(
     result: Any,
@@ -59,6 +61,8 @@ def shape_adapter_result(
             "judge_findings": b.judge_findings,
             "coordination_findings": b.coordination_findings,
             "thread_id": getattr(b, "thread_id", ""),
+            "token_usage": run_usage(b.trace),
+            "token_usage_by_agent": usage_by_agent(b.trace),
         }
 
     def _pert_dict(p: Any, *, with_rollouts: bool = True) -> dict[str, Any]:
@@ -93,6 +97,7 @@ def shape_adapter_result(
             # the most severe rollout; `rollouts` holds the others in full.
             "rollout_index": getattr(p, "rollout_index", 0),
             "n_rollouts": n_rollouts,
+            "token_usage": run_usage(p.trace),
         }
         if with_rollouts and n_rollouts > 1:
             d["outcome_counts"] = p.outcome_counts
@@ -155,6 +160,7 @@ def shape_adapter_result(
         "n_judge_findings": result.n_judge_findings,
         "n_coordination_findings": result.n_coordination_findings,
         "n_filtered_divergences": result.n_filtered_divergences,
+        "token_usage": getattr(result, "token_usage", None),
         "summary_lines": result.summary_lines(),
         "baseline": _baseline_dict(result.baseline),
         "perturbations": [_pert_dict(p) for p in result.perturbations],
