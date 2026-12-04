@@ -25,6 +25,10 @@ are rates over N rollouts, not verdicts.
   that grows by more than 50% and at least 500 tokens since the last run
   is a regression ("baseline run used 3,000 tokens, up +200% from 1,000").
   Older snapshots without tokens are skipped, not compared against zero.
+- Usage records which model wrote each message (`models`, keyed by the
+  name the provider reported: `response_metadata` `model_name`, or
+  `model` for Anthropic), so a run mixing models splits by model. Live,
+  gpt-4o-mini reports the dated `gpt-4o-mini-2024-07-18`.
 - **Gate rule `max_tokens=<N>`**: fail when the run's model calls used
   more than N tokens in total, baseline and every perturbation rollout
   together (`200_000` is accepted; commas separate rules, so `1,000` is

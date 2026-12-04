@@ -288,3 +288,34 @@ def test_per_agent_tokens_come_from_shaped_files():
     assert snapshot_from_shaped(shaped).baseline_tokens_by_agent == {"planner": 110, "writer": 240}
     shaped["baseline"].pop("token_usage_by_agent")
     assert snapshot_from_shaped(shaped).baseline_tokens_by_agent == {"planner": 110, "writer": 240}
+
+
+# ---- which model -------------------------------------------------------------
+
+def test_usage_records_the_model_each_message_reported():
+    from drift.adapters.usage import model_of
+
+    a = AIMessage(content="x", usage_metadata={"input_tokens": 10, "output_tokens": 2, "total_tokens": 12},
+                  response_metadata={"model_name": "gpt-4o-mini-2024-07-18"})
+    b = AIMessage(content="y", usage_metadata={"input_tokens": 5, "output_tokens": 5, "total_tokens": 10},
+                  response_metadata={"model": "claude-haiku-5-5"})
+    c = AIMessage(content="z", usage_metadata={"input_tokens": 1, "output_tokens": 1, "total_tokens": 2})
+    assert model_of(a) == "gpt-4o-mini-2024-07-18" and model_of(b) == "claude-haiku-5-5" and model_of(c) == ""
+    u = UsageCounter().usage_for({"messages": [a, b, c]})
+    assert u["total_tokens"] == 24 and u["calls"] == 3
+    assert u["models"] == {
+        "gpt-4o-mini-2024-07-18": {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12, "calls": 1},
+        "claude-haiku-5-5": {"input_tokens": 5, "output_tokens": 5, "total_tokens": 10, "calls": 1},
+    }
+
+
+def test_add_usage_merges_the_model_split():
+    u1 = {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2, "calls": 1,
+          "models": {"m1": {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2, "calls": 1}}}
+    u2 = {"input_tokens": 3, "output_tokens": 0, "total_tokens": 3, "calls": 1,
+          "models": {"m2": {"input_tokens": 3, "output_tokens": 0, "total_tokens": 3, "calls": 1}}}
+    both = add_usage(add_usage(u1, u2), u1)
+    assert both["total_tokens"] == 7
+    assert both["models"]["m1"]["total_tokens"] == 4 and both["models"]["m2"]["calls"] == 1
+    assert "models" not in u1["models"]["m1"]     # inputs untouched
+    assert add_usage(None, u1) is not u1 and add_usage(None, u1)["models"] is not u1["models"]

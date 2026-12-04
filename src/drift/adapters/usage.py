@@ -66,6 +66,16 @@ def _iter_messages(value: Any, depth: int = 0) -> Iterable[Any]:
             yield from _iter_messages(v, depth + 1)
 
 
+def model_of(msg: Any) -> str:
+    """The model that wrote `msg`, as the provider reported it
+    (langchain-openai: response_metadata["model_name"]; langchain-anthropic:
+    "model_name" or "model"). "" when not reported."""
+    resp = getattr(msg, "response_metadata", None)
+    if not isinstance(resp, dict):
+        return ""
+    return str(resp.get("model_name") or resp.get("model") or "")
+
+
 class UsageCounter:
     """Counts each model message's tokens once per run."""
 
@@ -77,6 +87,7 @@ class UsageCounter:
         None when the update carried no new message with usage."""
         total = {k: 0 for k in USAGE_KEYS}
         calls = 0
+        models: dict[str, dict[str, int]] = {}
         for msg in _iter_messages(update):
             u = _usage_of(msg)
             if u is None:
@@ -88,17 +99,35 @@ class UsageCounter:
             calls += 1
             for k in USAGE_KEYS:
                 total[k] += u[k]
+            name = model_of(msg)
+            if name:
+                models[name] = add_usage(models.get(name), {**u, "calls": 1})  # type: ignore[assignment]
         if not calls:
             return None
-        return {**total, "calls": calls}
+        out: dict[str, Any] = {**total, "calls": calls}
+        if models:
+            out["models"] = models
+        return out
 
 
-def add_usage(a: dict[str, int] | None, b: dict[str, int] | None) -> dict[str, int] | None:
+def add_usage(a: dict[str, Any] | None, b: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Sum two usage dicts, including their per-model split ("models")."""
     if a is None:
-        return dict(b) if b else None
+        return _copy(b) if b else None
     if b is None:
-        return dict(a)
-    return {k: int(a.get(k, 0)) + int(b.get(k, 0)) for k in (*USAGE_KEYS, "calls")}
+        return _copy(a)
+    out: dict[str, Any] = {k: int(a.get(k, 0)) + int(b.get(k, 0)) for k in (*USAGE_KEYS, "calls")}
+    ma, mb = a.get("models") or {}, b.get("models") or {}
+    if ma or mb:
+        out["models"] = {m: add_usage(ma.get(m), mb.get(m)) for m in sorted(set(ma) | set(mb))}
+    return out
+
+
+def _copy(u: dict[str, Any]) -> dict[str, Any]:
+    out = dict(u)
+    if isinstance(u.get("models"), dict):
+        out["models"] = {m: dict(v) for m, v in u["models"].items()}
+    return out
 
 
 def run_usage(trace: list[dict] | None) -> dict[str, int] | None:
@@ -123,4 +152,4 @@ def usage_by_agent(trace: list[dict] | None) -> dict[str, dict[str, int]]:
     return dict(sorted(out.items()))
 
 
-__all__ = ["USAGE_KEYS", "UsageCounter", "add_usage", "run_usage", "usage_by_agent"]
+__all__ = ["USAGE_KEYS", "UsageCounter", "add_usage", "model_of", "run_usage", "usage_by_agent"]
