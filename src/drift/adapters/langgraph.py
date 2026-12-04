@@ -421,6 +421,7 @@ class AdapterResult:
     guideline_rules: list = field(default_factory=list)
     judge_calls_budget: int = DEFAULT_MAX_JUDGE_CALLS
     chaos_timing: str = CHAOS_TIMING_INITIAL   # what the caller asked for
+    max_concurrency: int = 1                   # graph runs kept in flight at once
 
     @property
     def n_crashed(self) -> int:
@@ -2558,6 +2559,7 @@ async def drift_test_async(
         judge_calls_budget=max_judge_calls,
         chaos_timing=chaos_timing,
         guideline_rules=list(rule_list),
+        max_concurrency=max_concurrency,
     )
 
 

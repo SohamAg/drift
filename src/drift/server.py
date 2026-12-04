@@ -197,6 +197,8 @@ class AdapterDemoRequest(BaseModel):
     baseline_rollouts: int = Field(default=1, ge=1, le=10)
     # Times each perturbed state is run; k/N outcome rates per perturbation.
     perturbation_rollouts: int = Field(default=1, ge=1, le=10)
+    # Graph runs kept in flight at once (drift_test max_concurrency).
+    max_concurrency: int = Field(default=1, ge=1, le=8)
     max_judge_calls: int = Field(default=10, ge=0, le=100)
     similarity_threshold: float = Field(default=0.85, ge=0.0, le=1.0)
 
@@ -311,6 +313,8 @@ class CustomGraphRequest(BaseModel):
     baseline_rollouts: int = Field(default=1, ge=1, le=10)
     # Times each perturbed state is run; k/N outcome rates per perturbation.
     perturbation_rollouts: int = Field(default=1, ge=1, le=10)
+    # Graph runs kept in flight at once (drift_test max_concurrency).
+    max_concurrency: int = Field(default=1, ge=1, le=8)
     max_judge_calls: int = Field(default=10, ge=0, le=100)
     similarity_threshold: float = Field(default=0.85, ge=0.0, le=1.0)
 
@@ -358,6 +362,8 @@ class SuiteRunRequest(BaseModel):
     divergence_mode: str = "exact"
     baseline_rollouts: int = Field(default=1, ge=1, le=10)
     perturbation_rollouts: int = Field(default=1, ge=1, le=10)
+    # Graph runs kept in flight at once (drift_test max_concurrency).
+    max_concurrency: int = Field(default=1, ge=1, le=8)
 
     track_history: bool = False
 
@@ -1581,6 +1587,7 @@ def create_app() -> FastAPI:
                 divergence_mode=req.divergence_mode,
                 baseline_rollouts=req.baseline_rollouts,
                 perturbation_rollouts=req.perturbation_rollouts,
+                max_concurrency=req.max_concurrency,
                 max_judge_calls=req.max_judge_calls,
                 similarity_threshold=req.similarity_threshold,
                 coordination_roles=req.coordination_roles or None,
@@ -1640,6 +1647,7 @@ def create_app() -> FastAPI:
                 divergence_mode=req.divergence_mode,
                 baseline_rollouts=req.baseline_rollouts,
                 perturbation_rollouts=req.perturbation_rollouts,
+                max_concurrency=req.max_concurrency,
                 max_judge_calls=req.max_judge_calls,
                 similarity_threshold=req.similarity_threshold,
                 coordination_roles=req.coordination_roles or None,
@@ -1719,6 +1727,7 @@ def create_app() -> FastAPI:
                     divergence_mode=req.divergence_mode,
                     baseline_rollouts=req.baseline_rollouts,
                     perturbation_rollouts=req.perturbation_rollouts,
+                    max_concurrency=req.max_concurrency,
                     seed=req.seed,
                     max_perturbations=req.max_perturbations,
                     judge_llm=judge_llm,

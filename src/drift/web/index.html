@@ -207,6 +207,11 @@
                 <div class="help">Run each perturbed input N times. One LLM run is a sample, not a verdict; N &gt; 1 reports "crashed 1/3" and flags perturbations whose runs disagree as intermittent. Cost × N.</div>
               </div>
               <div class="field">
+                <label for="adapter-max-concurrency">Runs at once <span class="muted">(concurrency)</span></label>
+                <input type="number" id="adapter-max-concurrency" value="1" min="1" max="8" />
+                <div class="help">Graph runs kept in flight together: the noise rollouts and each perturbation&#39;s rollouts. Cuts wall time on a model-backed graph; uses that many times the requests per minute. A run lost to a rate limit is reported inconclusive, not a crash.</div>
+              </div>
+              <div class="field">
                 <label for="adapter-chaos-timing">Chaos timing</label>
                 <select id="adapter-chaos-timing">
                   <option value="initial" selected>initial state (rerun from the top)</option>

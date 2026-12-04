@@ -541,6 +541,7 @@
     const divergence_mode = $('#adapter-divergence-mode').value;
     const baseline_rollouts = parseInt($('#adapter-baseline-rollouts').value, 10) || 1;
     const perturbation_rollouts = parseInt($('#adapter-perturbation-rollouts').value, 10) || 1;
+    const max_concurrency = Math.min(8, Math.max(1, parseInt($('#adapter-max-concurrency').value, 10) || 1));
     const chaos_timing = $('#adapter-chaos-timing').value || 'initial';
     const tool_chaos = $('#adapter-tool-chaos').checked;
     const model_chaos = $('#adapter-model-chaos').checked;
@@ -574,7 +575,7 @@
           intensity, seed, max_perturbations,
           auto_chaos_exclude, judge, judge_model, user_guidelines, rules_yaml,
           coordination_roles, required_followups, policy_field,
-          divergence_mode, baseline_rollouts, perturbation_rollouts, chaos_timing,
+          divergence_mode, baseline_rollouts, perturbation_rollouts, max_concurrency, chaos_timing,
           tool_chaos, model_chaos, flow_chaos, agent_chaos, agent_styles, tool_styles,
           max_judge_calls: Number.isFinite(max_judge_calls) ? max_judge_calls : 10,
           similarity_threshold: Number.isFinite(similarity_threshold) ? similarity_threshold : 0.85,
@@ -1139,6 +1140,7 @@
     if (data.divergence_mode) parts.push(`--divergence ${data.divergence_mode}`);
     if (data.baseline_rollouts > 1) parts.push(`--baseline-rollouts ${data.baseline_rollouts}`);
     if (data.perturbation_rollouts > 1) parts.push(`--rollouts ${data.perturbation_rollouts}`);
+    if (data.max_concurrency > 1) parts.push(`--concurrency ${data.max_concurrency}`);
     if (data.chaos_timing === 'mid_run') parts.push('--timing mid_run');
     if (ctx.tool_chaos === false) parts.push('--no-tool-chaos');
     if (ctx.model_chaos) parts.push('--model-chaos');

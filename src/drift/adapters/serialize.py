@@ -162,6 +162,7 @@ def shape_adapter_result(
         "n_unchanged": result.n_unchanged,
         "n_not_applied": getattr(result, "n_not_applied", 0),
         "n_inconclusive": getattr(result, "n_inconclusive", 0),
+        "max_concurrency": getattr(result, "max_concurrency", 1),
         "n_judge_findings": result.n_judge_findings,
         "n_coordination_findings": result.n_coordination_findings,
         "n_filtered_divergences": result.n_filtered_divergences,
