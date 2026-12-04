@@ -36,6 +36,11 @@ are rates over N rollouts, not verdicts.
 - The web UI's run summary has a **Tokens** row, the run status line
   ends with the token total, and each trace step that called a model says
   how many tokens it used.
+- The live tool-fault and model/flow/agent example scripts print tokens
+  for the baseline, each fault (over its rollouts) and the whole run.
+  Live check on gpt-4o-mini, supervisor system: the baseline recorded 4
+  model calls and 991 tokens, matching the 4 AI messages in its final
+  state, so a sub-agent's message is not counted twice.
 
 ## Unreleased — 2026-11-28
 

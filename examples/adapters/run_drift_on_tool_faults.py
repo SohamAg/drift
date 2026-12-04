@@ -116,18 +116,27 @@ async def _main(args) -> None:
     print(f"\n{args.model} · {args.rollouts} rollouts/fault · baseline {'CRASHED' if res.baseline.crashed else 'ok'} · {wall:.0f}s")
     base_calls = sum(len(m.get("tool_calls") or []) for m in (res.baseline.final_state or {}).get("messages", [])
                      if isinstance(m, dict))
-    print(f"baseline: {base_calls} tool call(s); answer: {_final(res.baseline.final_state)!r}")
+    print(f"baseline: {base_calls} tool call(s), {_tok(res.baseline.token_usage) or 'no token usage'}; "
+          f"answer: {_final(res.baseline.final_state)!r}")
     for p in res.perturbations:
         n = p.n_rollouts
         fired = sum(1 for r in p.all_rollouts() if r.fault_fired)
         counts = p.outcome_counts
         rates = p.finding_rollout_counts
         print(f"\n{p.event_name.removeprefix('AutoChaos.'):44} fired {fired}/{n}  crashed {counts['crashed']}/{n}  "
-              f"diverged {counts['diverged']}/{n}  unchanged {counts['unchanged']}/{n}")
+              f"diverged {counts['diverged']}/{n}  unchanged {counts['unchanged']}/{n}  "
+              f"{_tok(p.token_usage_all_rollouts)}")
         for ftype, k in sorted(rates.items()):
             print(f"    {ftype:34} {k}/{n}")
         for r in p.all_rollouts():
             print(f"    r{r.rollout_index}: {_final(r.final_state)!r}"[:150])
+    if res.token_usage:
+        print(f"\ntotal: {_tok(res.token_usage)} over {res.token_usage['calls']} model call(s)")
+
+
+def _tok(usage) -> str:
+    """'1,234 tok' or '' — drift.adapters.usage totals."""
+    return f"{usage['total_tokens']:,} tok" if usage else ""
 
 
 def _final(state) -> str:
