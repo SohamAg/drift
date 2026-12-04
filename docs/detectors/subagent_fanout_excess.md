@@ -184,6 +184,19 @@ the thing to fix.
   final state. It's also weaker at name extraction since it depends on
   matching a handful of common spawn-phrase patterns.
 
+### One agent, several node paths (fixed 2026-12-04)
+
+In a two-level hierarchy one agent appears under several node paths:
+`research_team/research_expert/agent` (its model), `research_team/research_expert`
+(its subgraph seen from the team) and the team node itself, which only
+re-emits. Counting paths gave the top supervisor "13 distinct subagents"
+for 6 agents, on every run of langgraph-supervisor's multi-level example,
+baseline included. Agents are now counted by identity: the recovered
+sub-agent name when there is one (a tool-dispatched sub-agent), else the
+deepest node-path segment that is not `agent`, `tools`, `model` or
+`call_model`; a step whose node is a subgraph that already showed its
+inner steps is not counted at all. No other saved run's verdict changed.
+
 ## Related detectors
 
 - **`infinite_handoff`** — the opposite cost pathology: too much serial

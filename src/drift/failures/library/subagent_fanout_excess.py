@@ -103,6 +103,27 @@ def _acts_as_agent(step: TraceStep) -> bool:
     return any(m.role == "ai" for m in messages_in_step(step))
 
 
+# Node names a prebuilt agent uses inside its own subgraph. They are parts of
+# one agent, not agents: `research_expert/agent` and `research_expert/tools`
+# are research_expert.
+_GENERIC_SEGMENTS = frozenset({"agent", "tools", "model", "call_model"})
+
+
+def _identity(step: TraceStep) -> str:
+    """The agent a step belongs to: its sub-agent name when drift recovered
+    one (a tool-dispatched sub-agent), else the deepest non-generic segment
+    of its node path. In a two-level hierarchy `research_team/research_expert/agent`
+    is research_expert, not a fourth agent beside research_team and
+    research_team/research_expert (live, langgraph-supervisor multi-level,
+    2026-12-04: 13 "subagents" for 6 agents, on the baseline too)."""
+    if step.subagent:
+        return step.subagent
+    segs = [p for p in step.agent.split("/") if p]
+    while len(segs) > 1 and segs[-1] in _GENERIC_SEGMENTS:
+        segs.pop()
+    return segs[-1] if segs else step.agent
+
+
 @dataclass
 class _FanoutObservation:
     parent: str | None
@@ -123,13 +144,24 @@ def _observe_fanout(ctx: CoordinationDetectorContext) -> _FanoutObservation:
     detector falls back to "distinct non-system agent count" for the
     threshold check in that case.
     """
-    acting = {s.agent for s in ctx.steps if s.agent and _acts_as_agent(s)}
-    agents_in_order = [s.agent for s in ctx.steps
-                       if s.agent and not s.agent.startswith("__") and s.agent in acting]
+    # A step whose node is a subgraph that already showed its inner steps
+    # (a team, a react worker seen from its parent) only re-emits them.
+    containers: set[int] = set()
+    seen_paths: set[str] = set()
+    for i, s in enumerate(ctx.steps):
+        if s.agent and any(p.startswith(f"{s.agent}/") for p in seen_paths):
+            containers.add(i)
+        seen_paths.add(s.agent)
+    steps = [s for i, s in enumerate(ctx.steps)
+             if s.agent and not s.agent.startswith("__") and i not in containers]
+    # An agent acts if it acts at any step; all of its steps then count, so
+    # an orchestrator whose first step wrote nothing still comes first.
+    acting = {_identity(s) for s in steps if _acts_as_agent(s)}
+    agents_in_order = [_identity(s) for s in steps if _identity(s) in acting]
     distinct = []
     seen: set[str] = set()
     for a in agents_in_order:
-        if a not in seen:
+        if a and a not in seen:
             seen.add(a)
             distinct.append(a)
 

@@ -68,10 +68,30 @@ def _speaker(m: Msg) -> set[str]:
     return {s.lower() for s in out if s}
 
 
+def _teams_by_name(msgs: list[Msg]) -> dict[str, set[str]]:
+    """name -> the root nodes whose steps wrote a message under that name.
+    In a hierarchy a team's answer is written by its inner supervisor
+    (`research_supervisor`, under `research_team/...`); a copy of it in a
+    resumed run's initial state carries the name but no node path."""
+    out: dict[str, set[str]] = {}
+    for m in msgs:
+        if m.name and m.agent and "/" in m.agent:
+            out.setdefault(m.name.lower(), set()).add(m.agent.split("/", 1)[0].lower())
+    return out
+
+
 def detect(ctx: CoordinationDetectorContext) -> list[FailureRecord]:
     msgs = conversation(ctx)
     if not msgs:
         return []
+    teams = _teams_by_name(msgs)
+    # A run resumed from a checkpoint starts with the baseline's history,
+    # where the team's members may never run again under their path; the
+    # baseline's own trace still shows who belongs to which team.
+    base = ctx.baseline_view()
+    if base is not None:
+        for name, roots in _teams_by_name(conversation(base)).items():
+            teams.setdefault(name, set()).update(roots)
     pairs = pair_tool_results(msgs)
     by_idx = {m.index: m for m in msgs}
     findings: list[FailureRecord] = []
@@ -92,7 +112,7 @@ def detect(ctx: CoordinationDetectorContext) -> list[FailureRecord]:
             nxt = next((x for x in msgs if x.index > result.index and x.role == "ai"), None)
             if nxt is None:
                 continue
-            if target.lower() in _speaker(nxt):
+            if target.lower() in _speaker(nxt) | teams.get(nxt.name.lower(), set()):
                 continue
             who = nxt.name or nxt.agent or "another agent"
             what = "handed off again" if any(_target(str(c.get("name") or "")) for c in nxt.tool_calls) else (

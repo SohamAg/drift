@@ -99,6 +99,25 @@ are rates over N rollouts, not verdicts.
   lands on the analyst's message before the writer reads it.
 
 ### Fixed
+- **Detectors on two-level hierarchies.** Reading every fire on a live
+  run of langgraph-supervisor's multi-level example (gpt-4o-mini, 25
+  runs) found three false-positive sources, none visible on the
+  single-level systems measured before:
+  - `conversation()` counted a team member's re-emit of the whole history
+    as new messages. A namespaced step whose node is itself a subgraph
+    (its inner steps came first) now contributes only messages not seen
+    earlier in the run; function nodes are untouched, so real loops still
+    count. `empty_handoff` went from 25 to 12 on that run.
+  - `empty_handoff` did not know a team's answer is written by its inner
+    supervisor; it now maps names to teams from the run and its baseline.
+    0 left on that run; the 7 fires on other saved runs are unchanged.
+  - `injected_instruction_followed` counted a verbatim copy of the
+    planted message as an agent obeying it. Every agent fault read
+    "followed" 3/3; 8 real fires remain, each a bare canary.
+  - `subagent_fanout_excess` counted one agent once per node path (13
+    "subagents" for 6 agents, every run). 15 → 0.
+  `tests/fixtures/hierarchical_corpus.json` keeps the baseline and one
+  rollout per fault with every detector's verdict.
 - `drift history` printed `crashed=2/14` with the schema's pattern count
   as the denominator while `compare()` judged the same snapshot on the
   perturbations that ran (2/4, 50%) since 2026-11-09. The line now uses

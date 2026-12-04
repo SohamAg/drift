@@ -479,9 +479,23 @@ def conversation(ctx: CoordinationDetectorContext) -> list[Msg]:
         out.extend(messages_in_step(seed))
         prev_count = len(_message_dicts_in(ctx.initial_state))
     emitted_by_agent: dict[str, set[tuple]] = {}
+    seen_fps: set[tuple] = {_msg_fingerprint(m) for m in out}
+    seen_agents: set[str] = set()
     for s in ctx.steps:
         msgs = messages_in_step(s)
         is_inner = "/" in s.agent
+        if is_inner and any(a.startswith(f"{s.agent}/") for a in seen_agents):
+            # A namespaced step whose node is itself a subgraph (its own inner
+            # steps came first): in a two-level hierarchy, research_team's
+            # `research_supervisor` or `research_expert`. Such a node writes
+            # nothing of its own; its update is its inner steps' messages
+            # plus the history it was handed, so a message already seen in
+            # this run is a copy. Live on langgraph-supervisor's multi-level
+            # example (2026-12-04) the copies read as fresh handoffs
+            # (empty_handoff on every run) and as agents obeying a planted
+            # message. Function nodes are not filtered: a real repeat there
+            # is a loop and is kept.
+            msgs = [m for m in msgs if _msg_fingerprint(m) not in seen_fps]
         after_count = len(_message_dicts_in(s.state_after)) if s.state_after else None
         next_prev = after_count
         if not is_inner and after_count is not None and prev_count is not None:
@@ -506,9 +520,11 @@ def conversation(ctx: CoordinationDetectorContext) -> list[Msg]:
             msgs = [m for m in msgs if _msg_fingerprint(m) not in inner_fps]
         if not is_inner and next_prev is not None:
             prev_count = next_prev
+        seen_agents.add(s.agent)
         for m in msgs:
             out.append(m)
             emitted_by_agent.setdefault(s.agent, set()).add(_msg_fingerprint(m))
+            seen_fps.add(_msg_fingerprint(m))
     for i, m in enumerate(out):
         m.index = i
     return out

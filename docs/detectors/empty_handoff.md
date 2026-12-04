@@ -40,6 +40,18 @@ OpenAI and Claude), is a regression test
 (`tests/test_empty_handoff_corpus.py`, built by
 `scripts/build_empty_handoff_corpus.py`).
 
+**Hierarchies (2026-12-04).** On langgraph-supervisor's multi-level
+example it fired on every one of 25 runs, baseline included, all false.
+Two causes, both fixed: the team's members re-emit the whole history
+under their own steps, and the copies read as fresh handoffs (see
+`conversation()`); and a team's answer is written by its inner
+supervisor (`research_supervisor`), so a handoff to `research_team`
+looked unanswered. A name now counts as a member of every team whose
+steps wrote a message under it, in the run or in its baseline (a run
+resumed from a checkpoint starts with the baseline's history, where no
+node path is attached). After both, the 7 fires above are unchanged and
+the hierarchy has none (`tests/test_hierarchical_corpus.py`).
+
 ## What this typically means
 
 - **The specialist crashed and something swallowed it.** An error handler,
