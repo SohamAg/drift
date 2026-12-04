@@ -9,4 +9,4 @@ decision itself; these record the shape of the work around it.
 | [fork_edit_replay_v1.md](fork_edit_replay_v1.md) | shipped 2026-07 |
 | [token_usage.md](token_usage.md) | shipped 2026-12-04 |
 | [noise_band_cache.md](noise_band_cache.md) | shipped 2026-12-04, opt-in |
-| [nested_agent_faults.md](nested_agent_faults.md) | proposed 2026-12-04 |
+| [nested_agent_faults.md](nested_agent_faults.md) | declared nested agents shipped 2026-12-04; live run open |

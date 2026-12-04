@@ -1,7 +1,8 @@
 # Design: agent faults on agents inside a subgraph
 
-Status: proposed 2026-12-04, not built. Author: Claude Code working under
-Soham's direction.
+Status: option B shipped 2026-12-04 for agents declared by path
+(`agent: team/researcher`); not planned automatically. Author: Claude
+Code working under Soham's direction.
 
 ## Where things stand
 
@@ -44,9 +45,9 @@ before the analyst, rewrite the researcher's message with
   or the user to compile it that way. drift does not own the build.
 - Resuming a nested interrupt resumes the parent step too; the parent's
   writes after the subgraph are then replayed by LangGraph, which is the
-  behaviour we want, but the API surface (`checkpoint_ns`,
-  `subgraphs=True` in `get_state`) has changed twice across LangGraph
-  minor versions this year.
+  behaviour we want, but it leans on more of LangGraph's nested
+  checkpoint API (`checkpoint_ns`, `subgraphs=True` in `get_state`) than
+  drift uses anywhere else.
 - Does not reach sub-agents run inside a tool call (deepagents): those
   are not subgraph nodes at all.
 
@@ -81,13 +82,23 @@ drift consumes the stream; it could edit the researcher's message as it
 passes. It cannot: the stream is a copy of what the graph wrote, and
 changing drift's copy changes nothing the analyst reads.
 
-## Proposal
+## Proposal (built the same day)
+
+Shipped as `drift.chaos.nested`. One thing the proposal missed: the
+injection detectors took an AI message as a planted source only at step
+0, where a root fault's rewrite sits. A nested rewrite is produced by the
+run itself, so the wrapper marks it (`additional_kwargs.drift_rewritten`),
+normalisation keeps the mark, and `injection_sources` reads it. The
+done-when list below is met by `tests/test_chaos_agent_nested.py` except
+item 5, the live run.
 
 Build B behind the existing names. `agent_inject_instruction[team/researcher]`
 (path syntax, as tool nodes already use `research_expert/tools`) targets
-the inner node; `discover_agent_patterns` lists inner agents of
-subgraphs added as nodes; root agents keep the checkpoint mechanism, so
-nothing measured so far changes meaning.
+the inner node; root agents keep the checkpoint mechanism, so nothing
+measured so far changes meaning. Not done: `discover_agent_patterns`
+does not list inner agents, because in a supervisor's react workers the
+inner `agent` node's last message is what the root fault already
+rewrites and its earlier ones are read by its own ToolNode.
 
 Done when:
 1. the hierarchical test graph's researcher → analyst edge is poisoned

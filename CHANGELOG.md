@@ -83,6 +83,14 @@ are rates over N rollouts, not verdicts.
   stored once and message text clipped, since the detector reads only
   tool calls (442 KB).
 
+- **Agent faults on agents inside a subgraph**: `{agent: team/researcher,
+  fault: agent_hijack}` in drift.yml wraps that node's function for the
+  run and appends the payload (any wording, same canary) to the first AI
+  message it returns, so its teammate reads it inside the subgraph; root
+  checkpoints cannot reach that edge. The rewritten message is marked
+  (`drift_rewritten`) so `injected_instruction_followed` and
+  `injected_tool_call_followed` read it as the planted source. Declared
+  only; not live-tested yet.
 - Declaring an agent fault or `skip_node` on a node that lives inside a
   subgraph now says which root node owns it and to target that instead,
   where it used to say only "not an agent node of this graph". Tested on

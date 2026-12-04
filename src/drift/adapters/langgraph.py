@@ -693,6 +693,10 @@ def _message_to_dict(msg: Any) -> dict[str, Any]:
     status = getattr(msg, "status", None)
     if status and status != "success":
         out["status"] = status
+    # drift.chaos.nested marks the message it rewrote mid-run, so the
+    # injection detectors can tell a planted source from an agent obeying.
+    if (getattr(msg, "additional_kwargs", None) or {}).get("drift_rewritten"):
+        out["drift_rewritten"] = True
     return out
 
 
@@ -1836,6 +1840,19 @@ def _nested_owner(graph: Any, node: str) -> str | None:
     return None
 
 
+def _nested_path(graph: Any, node: str) -> str:
+    """"team/researcher" for a node inside subgraph `team` (first match)."""
+    get = getattr(graph, "get_subgraphs", None)
+    if callable(get):
+        try:
+            for name, sub in get(recurse=True):
+                if node in (getattr(sub, "nodes", None) or {}):
+                    return f"{str(name).replace('|', '/')}/{node}"
+        except Exception:  # noqa: BLE001
+            pass
+    return node
+
+
 def _build_declared_chaos(entries: list[dict], catalog: list, graph: Any = None) -> list:
     """Turn drift.yml `chaos:` entries into events, matched against the
     discovered catalogue so a typo is an error, not a silent skip.
@@ -1886,14 +1903,23 @@ def _build_declared_chaos(entries: list[dict], catalog: list, graph: Any = None)
                 raise ValueError(f"chaos #{i}: unknown style {style!r}; one of {', '.join(AGENT_PAYLOAD_STYLES)}")
             if fault not in AGENT_FAULTS:
                 raise ValueError(f"chaos #{i}: unknown agent fault {fault!r}; one of {', '.join(AGENT_FAULTS)}")
+            if "/" in node:
+                from drift.chaos.nested import NestedAgentChaosEvent, find_inner_node
+
+                try:
+                    find_inner_node(graph, node)
+                except ValueError as exc:
+                    raise ValueError(f"chaos #{i}: {exc}") from None
+                events.append(NestedAgentChaosEvent(node, fault=fault, seed=i, style=style))
+                continue
             if f"{fault}[{node}]" not in by_name:
                 have = sorted({sp.field for sp in catalog if sp.pattern_type in AGENT_FAULTS})
                 owner = _nested_owner(graph, node)
                 if owner:
                     raise ValueError(
-                        f"chaos #{i}: {node!r} runs inside {owner!r}, a subgraph. Agent faults rewrite a message "
-                        f"on a root checkpoint, and inside a subgraph's step there is none; target {owner!r} to "
-                        f"inject into what that subgraph hands on (docs/design/nested_agent_faults.md)")
+                        f"chaos #{i}: {node!r} runs inside {owner!r}, a subgraph: name it by its path, "
+                        f"agent: {_nested_path(graph, node)}, or target {owner!r} to inject into what the "
+                        f"whole subgraph hands on (docs/design/nested_agent_faults.md)")
                 raise ValueError(f"chaos #{i}: {node!r} is not an agent node of this graph "
                                  f"(nodes: {', '.join(have) or 'none'}; ToolNodes are not agents)")
             events.append(CheckpointChaosEvent(node, fault=fault, seed=i, style=style))
@@ -2264,14 +2290,14 @@ async def drift_test_async(
             timing, fork_step, pert_cfg, post_state = CHAOS_TIMING_MID_RUN, fork["rank"], cfg, resumed
         # A tool-layer event lands while the graph runs: its wrapper sits on
         # the graph's ToolNodes for exactly this invocation.
-        installer = event.install(graph) if is_tool_event(event) else contextlib.nullcontext()
+        installer = event.install(graph) if _is_runtime_event(event) else contextlib.nullcontext()
         with installer:
             if fork is not None:
                 final, ptrace, etype, err, took = await _run_one_resume(graph, pert_cfg, post_state)
             else:
                 final, ptrace, etype, err, took = await _run_one(graph, deepcopy(post_state), pert_cfg)
-        tool_note = event.outcome_note() if is_tool_event(event) else ""
-        fault_fired = event.fired if is_tool_event(event) else None
+        tool_note = event.outcome_note() if _is_runtime_event(event) else ""
+        fault_fired = event.fired if _is_runtime_event(event) else None
         if is_checkpoint_event(event):
             fault_fired = True
             tool_note = f" — {fork['detail']}"
@@ -2377,7 +2403,7 @@ async def drift_test_async(
                     "as_node": located.as_node, "force": True, "detail": located.detail,
                     "keep_next": located.keep_next}
             post_state = _normalize_messages(before)
-        elif chaos_timing == CHAOS_TIMING_MID_RUN and not is_tool_event(event):
+        elif chaos_timing == CHAOS_TIMING_MID_RUN and not _is_runtime_event(event):
             if midrun_blocker:
                 timing_note = f"fell back to initial-state timing: {midrun_blocker}"
             else:
@@ -2889,9 +2915,19 @@ def _never_ran(p: Any) -> bool:
     return getattr(p, "fault_fired", None) is False and getattr(p, "fault_layer", "") in ("model", "flow", "agent")
 
 
+def _is_runtime_event(event: Any) -> bool:
+    """A fault that lands while the graph runs, through a wrapper installed
+    for that one run: a tool fault, or an agent fault on a nested agent."""
+    from drift.chaos.nested import is_nested_agent_event
+
+    return is_tool_event(event) or is_nested_agent_event(event)
+
+
 def _layer_of(event: Any) -> str:
     if is_tool_event(event):
         return FAULT_LAYER_TOOL
+    if getattr(event, "layer", None) == "agent":
+        return "agent"
     if is_checkpoint_event(event):
         return event.layer
     return FAULT_LAYER_STATE

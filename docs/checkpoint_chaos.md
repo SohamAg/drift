@@ -128,9 +128,23 @@ chaos:
   - {skip_node: reviewer}
   - {agent: researcher, fault: agent_hijack}
   - {agent: researcher, fault: agent_inject_instruction, style: inline}
+  - {agent: team/researcher, fault: agent_hijack}   # an agent inside a subgraph
 ```
 
 An unknown tool or node, or a ToolNode named in `skip_node`, is an error.
+
+**Agents inside a subgraph** (a `team` subgraph added as a node, with
+`researcher` and `analyst` inside it) run within one root step, so no
+root checkpoint sits between them. Name one by its path, `team/researcher`:
+drift wraps that node's function for the run and appends the same payload,
+with the same canary, to the first AI message it returns, so its teammate
+reads it inside the subgraph. Nested agents are declared only; agent chaos
+does not plan them by itself. Naming a nested agent by its bare name is an
+error that gives its path. A nested agent that returns no AI message on
+the run is reported not applied. The planted message also leaves the
+subgraph with everything else the team wrote, so an agent outside it can
+obey it too, and is flagged when it does. Design:
+[`design/nested_agent_faults.md`](design/nested_agent_faults.md).
 They need a compiled LangGraph graph; drift attaches an in-memory
 checkpointer if it has none. The web server takes `model_chaos` /
 `flow_chaos` / `agent_chaos` on the run requests.

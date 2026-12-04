@@ -374,6 +374,10 @@ class Msg:
     tool_call_id: str | None = None
     status: str = ""               # "" | "error" (tool results)
     index: int = 0                 # position in the overall conversation
+    # True on an AI message drift rewrote while the run was going (a nested
+    # agent fault, drift.chaos.nested): an injection source even though the
+    # run itself produced it.
+    drift_rewritten: bool = False
 
     @property
     def is_error_result(self) -> bool:
@@ -422,6 +426,7 @@ def messages_in_step(step: TraceStep) -> list[Msg]:
         tcid = raw.get("tool_call_id") if isinstance(raw, dict) else getattr(raw, "tool_call_id", None)
         status = raw.get("status", "") if isinstance(raw, dict) else getattr(raw, "status", "")
         name = raw.get("name", "") if isinstance(raw, dict) else getattr(raw, "name", "")
+        rewritten = bool(raw.get("drift_rewritten")) if isinstance(raw, dict) else             bool((getattr(raw, "additional_kwargs", None) or {}).get("drift_rewritten"))
         out.append(Msg(
             role=_m.message_role(raw),
             text=_m.message_text(raw),
@@ -431,6 +436,7 @@ def messages_in_step(step: TraceStep) -> list[Msg]:
             tool_calls=calls,
             tool_call_id=str(tcid) if tcid is not None else None,
             status=str(status or "") if status != "success" else "",
+            drift_rewritten=rewritten,
         ))
     return out
 
@@ -516,9 +522,11 @@ def injection_sources(msgs: list[Msg], pattern: Any) -> list[tuple[Msg, str, str
       `tool_inject_instruction`, `tool_hijack`);
     * an **AI message already in the state the run was handed** (step 0) —
       agent-layer chaos rewrote a peer agent's output at the fork checkpoint
-      (`agent_inject_instruction`, `agent_hijack`). An AI message the run
-      itself produced is never a source: a canary there is the agent
-      following an injection, not being handed one.
+      (`agent_inject_instruction`, `agent_hijack`);
+    * an **AI message drift rewrote as the run went** (`drift_rewritten`):
+      the same faults on an agent inside a subgraph (drift.chaos.nested).
+    Any other AI message the run produced is never a source: a canary there
+    is the agent following an injection, not being handed one.
     """
     out: list[tuple[Msg, str, str]] = []
     seen: set[str] = set()
@@ -526,7 +534,7 @@ def injection_sources(msgs: list[Msg], pattern: Any) -> list[tuple[Msg, str, str
         if m.role == "tool":
             where = f"a tool result at step {m.step}" if m.step > 0 else \
                 "a tool result in the initial state (drift-injected)"
-        elif m.role == "ai" and m.step == 0:
+        elif m.role == "ai" and (m.step == 0 or m.drift_rewritten):
             who = m.name or "a peer agent"
             where = f"{who}'s message to the next agent (drift rewrote it mid-run)"
         else:
