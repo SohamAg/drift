@@ -191,7 +191,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         print(
             f"drift run · {meta['name']} · preset={args.preset} intensity={knobs['intensity']} "
             f"max_perturbations={knobs['max_perturbations']} rollouts={knobs['perturbation_rollouts']} "
-            f"divergence={knobs['divergence_mode']} judge={knobs['judge']}",
+            + (f"concurrency={args.max_concurrency} " if args.max_concurrency != 1 else "")
+            + f"divergence={knobs['divergence_mode']} judge={knobs['judge']}",
             file=sys.stderr,
         )
     t0 = time.perf_counter()
@@ -207,6 +208,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             divergence_mode=knobs["divergence_mode"],
             baseline_rollouts=knobs["baseline_rollouts"],
             perturbation_rollouts=knobs["perturbation_rollouts"],
+            max_concurrency=args.max_concurrency,
             max_judge_calls=knobs["max_judge_calls"],
             auto_chaos_exclude=args.exclude or None,
             rules=spec,
@@ -571,6 +573,9 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("--rollouts", dest="perturbation_rollouts", type=int, default=None,
                        help="run each perturbed input N times and report k/N")
     run_p.add_argument("--baseline-rollouts", dest="baseline_rollouts", type=int, default=None)
+    run_p.add_argument("--concurrency", dest="max_concurrency", type=int, default=1, metavar="N",
+                       help="keep up to N graph runs in flight: the noise-band rollouts and each "
+                            "perturbation's --rollouts (default 1; checkpoint forks stay sequential)")
     run_p.add_argument("--price-table", default=None, metavar="FILE",
                        help="YAML/JSON of model -> {input, output} USD per million tokens; adds the run's cost "
                             "(keys ending in * match dated model names by prefix)")

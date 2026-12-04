@@ -11,3 +11,4 @@ decision itself; these record the shape of the work around it.
 | [noise_band_cache.md](noise_band_cache.md) | shipped 2026-12-04, opt-in |
 | [nested_agent_faults.md](nested_agent_faults.md) | declared nested agents shipped and run live 2026-12-04 |
 | [concurrent_runtime_faults.md](concurrent_runtime_faults.md) | shipped 2026-12-04 |
+| [parallel_rollouts.md](parallel_rollouts.md) | shipped 2026-12-04, opt-in |

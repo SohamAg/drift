@@ -63,6 +63,14 @@ are rates over N rollouts, not verdicts.
   tokens is flagged by name even when the whole baseline stayed under the
   threshold (a researcher that doubled while the supervisor got cheaper).
   When the whole baseline already flagged, the per-agent lines are info.
+- **Rollouts side by side, opt-in**: `drift_test(max_concurrency=N)`,
+  `drift run --concurrency N`. The noise-band rollouts and the N rollouts
+  of each perturbation run up to N at a time; default 1 is the old
+  sequential path. Each concurrent rollout gets its own copy of a runtime
+  fault (one shared copy fired in the first rollout only), and the tier-3
+  judge budget is read and charged under a lock (without it, four
+  rollouts spent 8 calls against a budget of 2). Checkpoint forks stay
+  sequential. docs/design/parallel_rollouts.md.
 - **Noise band cache, opt-in**: `drift_test(noise_cache=dir,
   noise_cache_key="prompts@<sha>")` keeps the tiered mode's measured
   noise band and reuses it on the next call with the same key, graph

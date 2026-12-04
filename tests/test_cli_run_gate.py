@@ -286,3 +286,16 @@ def test_action_passes_the_noise_cache_inputs() -> None:
     import re
     for desc in re.findall(r'description: "(.*)"', text):
         assert "${{" not in desc
+
+
+def test_run_concurrency_flag(graph_module: str, tmp_path: Path, capsys) -> None:
+    import json
+
+    out = tmp_path / "c.json"
+    assert main(["run", graph_module, "--rollouts", "3", "--concurrency", "3", "--max-perturbations", "2",
+                 "--json", str(out)]) == 0
+    assert "concurrency=3" in capsys.readouterr().err
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert all(p.get("n_rollouts") == 3 for p in data["perturbations"])
+    with pytest.raises(SystemExit, match="max_concurrency must be an int >= 1"):
+        main(["run", graph_module, "--concurrency", "0", "-q"])

@@ -54,6 +54,7 @@ target is the initial-state schema.
 from __future__ import annotations
 
 import asyncio
+import copy
 import contextlib
 from pathlib import Path
 import inspect
@@ -1420,6 +1421,7 @@ async def _measure_noise_band(
     state_factory: Callable[[], dict] | None,
     n_rollouts: int,
     config_factory: Callable[[str], dict | None] | None = None,
+    max_concurrency: int = 1,
 ) -> tuple[dict[str, FieldNoiseBand], list[dict | None]]:
     """Run baseline N times to amortize the noise floor.
 
@@ -1435,8 +1437,8 @@ async def _measure_noise_band(
     just with a zero-tolerance noise floor.
     """
     n_rollouts = max(1, int(n_rollouts))
-    finals: list[dict | None] = []
-    for i in range(n_rollouts):
+
+    async def one(i: int) -> dict | None:
         fresh = (
             deepcopy(state_factory()) if state_factory else deepcopy(initial_state)
         )
@@ -1445,7 +1447,10 @@ async def _measure_noise_band(
         # If any rollout crashes we skip it for noise analysis but keep its
         # slot so callers can see counts didn't add up. Variance is measured
         # on what the graph produced, not on the echoed input (see _output_view).
-        finals.append(None if etype else _output_view(_normalize_messages(fresh), final))
+        return None if etype else _output_view(_normalize_messages(fresh), final)
+
+    finals: list[dict | None] = await _gather_limited([lambda i=i: one(i) for i in range(n_rollouts)],
+                                                      max_concurrency)
 
     successful = [f for f in finals if isinstance(f, dict)]
     if not successful:
@@ -1985,6 +1990,20 @@ def _build_declared_chaos(entries: list[dict], catalog: list, graph: Any = None)
     return events
 
 
+async def _gather_limited(makers: list[Callable[[], Any]], limit: int) -> list[Any]:
+    """Await each coroutine `makers[i]()` and return the results in order,
+    at most `limit` at a time. limit 1 is a plain sequential loop: the same
+    order of runs as before max_concurrency existed."""
+    if limit <= 1 or len(makers) <= 1:
+        return [await make() for make in makers]
+    sem = asyncio.Semaphore(limit)
+
+    async def run(make: Callable[[], Any]) -> Any:
+        async with sem:
+            return await make()
+    return list(await asyncio.gather(*(run(m) for m in makers)))
+
+
 async def drift_test_async(
     *,
     graph: Any,
@@ -1999,6 +2018,7 @@ async def drift_test_async(
     divergence_mode: str = DEFAULT_DIVERGENCE_MODE,
     baseline_rollouts: int = DEFAULT_BASELINE_ROLLOUTS,
     perturbation_rollouts: int = DEFAULT_PERTURBATION_ROLLOUTS,
+    max_concurrency: int = 1,
     max_judge_calls: int = DEFAULT_MAX_JUDGE_CALLS,
     similarity_threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
     run_coordination_detectors: bool = True,
@@ -2036,6 +2056,8 @@ async def drift_test_async(
         raise ValueError(
             f"perturbation_rollouts must be an int >= 1; got {perturbation_rollouts!r}"
         )
+    if not isinstance(max_concurrency, int) or isinstance(max_concurrency, bool) or max_concurrency < 1:
+        raise ValueError(f"max_concurrency must be an int >= 1; got {max_concurrency!r}")
     if chaos_timing not in CHAOS_TIMINGS:
         raise ValueError(f"chaos_timing must be one of {', '.join(CHAOS_TIMINGS)}; got {chaos_timing!r}")
     _validate_graph(graph)
@@ -2167,7 +2189,7 @@ async def drift_test_async(
             noise_band, noise_band_source = cached, "cache"
         else:
             noise_band, finals = await _measure_noise_band(
-                graph, initial_state, state_factory, baseline_rollouts, _cfg,
+                graph, initial_state, state_factory, baseline_rollouts, _cfg, max_concurrency,
             )
             noise_band_source = "measured"
             # an empty band (every rollout crashed) is not worth keeping
@@ -2244,6 +2266,10 @@ async def drift_test_async(
             midrun_blocker = "no root checkpoints were recorded on the baseline thread"
 
     judge_calls_used = 0
+    # Concurrent rollouts (max_concurrency > 1) share the tier-3 budget: the
+    # read of what is left and the charge for what was used happen under one
+    # lock, so the budget is never overspent.
+    judge_budget_lock = asyncio.Lock()
     perturbations: list[PerturbationResult] = []
 
     async def _rollout(event: Any, record: Any, post_state: dict, label: str,
@@ -2326,13 +2352,14 @@ async def drift_test_async(
         if divergence_mode == "off":
             diverged, divsum, divdetails = (False, "", [])
         elif divergence_mode == "tiered":
-            remaining = max(0, max_judge_calls - judge_calls_used)
-            diverged, divsum, divdetails, divfiltered, used = await _diff_states_tiered(
-                baseline_out, perturbed_out, noise_band,
-                judge_llm if remaining > 0 else None,
-                similarity_threshold, remaining,
-            )
-            judge_calls_used += used
+            async with judge_budget_lock:
+                remaining = max(0, max_judge_calls - judge_calls_used)
+                diverged, divsum, divdetails, divfiltered, used = await _diff_states_tiered(
+                    baseline_out, perturbed_out, noise_band,
+                    judge_llm if remaining > 0 else None,
+                    similarity_threshold, remaining,
+                )
+                judge_calls_used += used
         else:  # "exact"
             diverged, divsum, divdetails = _diff_states(baseline_out, perturbed_out)
 
@@ -2445,10 +2472,21 @@ async def drift_test_async(
         # Rollout 0 keeps the historical thread label `p<i>`; repeats are
         # `p<i>r<j>`. Every rollout is an independent sample of the graph's
         # response to this exact input.
-        rollouts: list[PerturbationResult] = []
-        for j in range(perturbation_rollouts):
+        #
+        # With max_concurrency > 1 the rollouts run side by side. A runtime
+        # fault keeps per-run state (its call count, its hits), so each
+        # rollout gets its own copy; drift.chaos.runtime keeps the copies
+        # on their own runs. Checkpoint forks stay sequential: each writes a
+        # branch onto the baseline's thread (docs/design/parallel_rollouts.md).
+        def _one(j: int, _event=event, _record=record, _post=post_state, _fork=fork, _note=timing_note):
             label = f"p{pert_index}" if j == 0 else f"p{pert_index}r{j}"
-            rollouts.append(await _rollout(event, record, post_state, label, j, fork=fork, timing_note=timing_note))
+            ev = copy.copy(_event) if (max_concurrency > 1 and _is_runtime_event(_event)) else _event
+            return _rollout(ev, _record, _post, label, j, fork=_fork, timing_note=_note)
+
+        rollouts: list[PerturbationResult] = await _gather_limited(
+            [lambda j=j: _one(j) for j in range(perturbation_rollouts)],
+            1 if fork is not None else max_concurrency,
+        )
         # The representative is the most severe rollout, so the top-level
         # verdict reads "in at least one of N runs". The rest ride along.
         primary = min(rollouts, key=lambda r: (_OUTCOME_RANK[r.outcome], r.rollout_index))
@@ -2487,6 +2525,7 @@ def drift_test(
     divergence_mode: str = DEFAULT_DIVERGENCE_MODE,
     baseline_rollouts: int = DEFAULT_BASELINE_ROLLOUTS,
     perturbation_rollouts: int = DEFAULT_PERTURBATION_ROLLOUTS,
+    max_concurrency: int = 1,
     max_judge_calls: int = DEFAULT_MAX_JUDGE_CALLS,
     similarity_threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
     run_coordination_detectors: bool = True,
@@ -2621,6 +2660,14 @@ def drift_test(
             unchanged 4/5"), `.finding_rollout_counts` (detector → rollouts
             it fired in) and `.is_intermittent`. Cost = N × perturbation
             graph runs (+ N × judge calls when a judge is on).
+        max_concurrency: how many graph runs drift keeps in flight at
+            once: the noise-band baseline rollouts, and the N rollouts of
+            each perturbation. Default 1 (one at a time, as before). Higher
+            values cut wall time on a model-backed graph roughly by the
+            factor, at the provider's rate limit. Results are the same
+            shape and order; runs that fork a checkpoint (mid-run timing,
+            model / flow / agent layers) stay sequential. See
+            docs/design/parallel_rollouts.md.
         max_judge_calls: hard ceiling on tier-3 judge calls across all
             perturbations in this drift_test call. Default 10. Tier 0-2
             are free; only tier 3 costs LLM tokens for divergence
@@ -2673,6 +2720,7 @@ def drift_test(
             divergence_mode=divergence_mode,
             baseline_rollouts=baseline_rollouts,
             perturbation_rollouts=perturbation_rollouts,
+            max_concurrency=max_concurrency,
             max_judge_calls=max_judge_calls,
             similarity_threshold=similarity_threshold,
             run_coordination_detectors=run_coordination_detectors,

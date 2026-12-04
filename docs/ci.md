@@ -156,6 +156,27 @@ A stale band does not fail; it moves what counts as noise. Keep the key
 honest, and entries expire after 7 days anyway (`--noise-cache-max-age`).
 The summary line says `noise band : from cache` when it was reused.
 
+## Run rollouts side by side: `--concurrency`
+
+`--rollouts 3` triples the perturbation runs, and each waits on the model
+in turn. `--concurrency N` keeps up to N runs in flight: the noise-band
+rollouts and the rollouts of each perturbation. Results are the same
+shape and order as a sequential run. Runs that fork a checkpoint
+(`--timing mid_run`, model / flow / agent chaos) stay sequential.
+
+```yaml
+- uses: SohamAg/drift@main
+  with:
+    graph: my_app.graph:build
+    preset: balanced
+    args: --rollouts 3 --concurrency 3
+```
+
+N runs make about N times the model requests per minute of one. drift
+does not retry a rate-limit error; it crashes that rollout and is
+reported as a crash. Raise N only with headroom on the account
+(docs/design/parallel_rollouts.md).
+
 ## Reports CI already understands
 
 | Flag | Writes | Shows up as |
