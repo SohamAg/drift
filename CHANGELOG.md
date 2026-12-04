@@ -132,6 +132,13 @@ are rates over N rollouts, not verdicts.
   the summary, JUnit, Markdown and dashboard say "inconclusive".
 
 ### Fixed
+- **The dashboard 500'd on every request in a fresh install.**
+  opentelemetry-api 1.46.0, released 2026-12-04, breaks FastAPI 0.165's
+  built-in telemetry (`get_logger() takes 1 positional argument`). CI's
+  clean-venv wheel smoke test caught it: green that morning on 1.45.3, red
+  that night on 1.46.0 with no drift change involved. The `web` extra now
+  skips that one release (`opentelemetry-api!=1.46.0`); drift does not
+  use OpenTelemetry itself.
 - **Runtime faults leaked between overlapping runs of one graph.** A tool
   fault or nested agent fault put its own wrapper on the graph object and
   restored what it saw afterwards, so a second run of the same compiled
