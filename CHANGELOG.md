@@ -33,6 +33,9 @@ are rates over N rollouts, not verdicts.
 - The CI Markdown summary has a **Tokens** line (total, model calls,
   the baseline and its tokens per agent), and the HTML report a "tokens
   used" stat, when the run recorded usage.
+- The web UI's run summary has a **Tokens** row, the run status line
+  ends with the token total, and each trace step that called a model says
+  how many tokens it used.
 
 ## Unreleased — 2026-11-28
 

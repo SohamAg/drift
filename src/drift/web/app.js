@@ -590,6 +590,7 @@
       if (data.n_judge_findings) parts.push(`${data.n_judge_findings} judge finding(s)`);
       if (data.n_coordination_findings) parts.push(`${data.n_coordination_findings} coord finding(s)`);
       if (data.judge_calls_used) parts.push(`${data.judge_calls_used}/${data.judge_calls_budget} tier-3 calls`);
+      if (data.token_usage && data.token_usage.total_tokens) parts.push(`${formatTokens(data.token_usage.total_tokens)} tokens`);
       status.textContent = `done — ${parts.join(' · ')}`;
     } catch (e) {
       toast('Run failed: ' + e.message, 'error');
@@ -601,15 +602,40 @@
 
   // ---- trace rendering helpers (shared across Test / Fork / Compare / Import) --
 
+  function formatTokens(n) {
+    return Number(n || 0).toLocaleString('en-US');
+  }
+
+  // "41,200 over 58 model calls · baseline 2,310 (supervisor 1,020, …)"
+  // or '' when the run recorded no usage (drift.adapters.usage).
+  function tokensSummary(data) {
+    const t = data && data.token_usage;
+    if (!t || !t.total_tokens) return '';
+    let s = `${formatTokens(t.total_tokens)} over ${t.calls || 0} model call(s)`;
+    const b = data.baseline || {};
+    if (b.token_usage && b.token_usage.total_tokens) {
+      s += ` · baseline ${formatTokens(b.token_usage.total_tokens)}`;
+      const per = b.token_usage_by_agent || {};
+      const names = Object.keys(per);
+      if (names.length > 1) {
+        s += ' (' + names.map(n => `${n} ${formatTokens(per[n].total_tokens)}`).join(', ') + ')';
+      }
+    }
+    return s;
+  }
+
   function renderTraceStep(step, opts = {}) {
     const node = step.node || '(unknown)';
     const update = step.update || {};
     const keys = Object.keys(update);
-    const summary = keys.length === 0
+    let summary = keys.length === 0
       ? '(no fields written)'
       : keys.length === 1
         ? `wrote ${keys[0]}`
         : `wrote ${keys.join(', ')}`;
+    if (step.usage && step.usage.total_tokens) {
+      summary += ` · ${formatTokens(step.usage.total_tokens)} tokens`;
+    }
 
     const isSubgraph = Array.isArray(step.namespace) && step.namespace.length > 0;
     const detail = el('div', { class: 'trace-step-detail' }, [
@@ -1017,6 +1043,8 @@
     if (data.n_filtered_divergences) {
       kvs.push(['Filtered (audit)', data.n_filtered_divergences]);
     }
+    const tokens = tokensSummary(data);
+    if (tokens) kvs.push(['Tokens', tokens]);
     kvs.forEach(([k, v]) => {
       summary.appendChild(el('span', { class: 'k', text: k }));
       summary.appendChild(el('span', { class: 'v', text: v == null || v === '' ? '—' : String(v) }));
