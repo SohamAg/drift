@@ -156,6 +156,11 @@ def _tokens_line(shaped: dict[str, Any]) -> str:
     if not total.get("total_tokens"):
         return ""
     line = f"**Tokens:** {total['total_tokens']:,} over {total.get('calls', 0)} model call(s)"
+    cost = shaped.get("cost")
+    if isinstance(cost, dict):
+        line += f" · cost ${float(cost.get('usd') or 0):.4f}"
+        if cost.get("unpriced_models"):
+            line += f" (not priced: {', '.join(cost['unpriced_models'])})"
     base = (shaped.get("baseline") or {})
     bt = (base.get("token_usage") or {}).get("total_tokens")
     if bt:

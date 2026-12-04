@@ -140,6 +140,15 @@ def cmd_run(args: argparse.Namespace) -> int:
     except ValueError as e:
         raise SystemExit(f"--fail-on: {e}")
 
+    price_table = None
+    if getattr(args, "price_table", None):
+        from drift.pricing import PriceTableError, load_price_table
+
+        try:
+            price_table = load_price_table(args.price_table)
+        except (OSError, ValueError, PriceTableError) as e:   # before the run, not after paying for it
+            raise SystemExit(f"--price-table: {e}")
+
     knobs = dict(PRESETS[args.preset])
     for key in ("intensity", "max_perturbations", "judge", "divergence_mode",
                 "baseline_rollouts", "perturbation_rollouts", "max_judge_calls"):
@@ -221,6 +230,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         user_guidelines=guidelines, track_history=args.track_history,
         history_dir=Path(args.history_dir) if args.history_dir else None,
         guideline_rules=[r.to_dict() for r in rule_list],
+        price_table=price_table,
     )
 
     if args.json:
@@ -561,6 +571,9 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("--rollouts", dest="perturbation_rollouts", type=int, default=None,
                        help="run each perturbed input N times and report k/N")
     run_p.add_argument("--baseline-rollouts", dest="baseline_rollouts", type=int, default=None)
+    run_p.add_argument("--price-table", default=None, metavar="FILE",
+                       help="YAML/JSON of model -> {input, output} USD per million tokens; adds the run's cost "
+                            "(keys ending in * match dated model names by prefix)")
     run_p.add_argument("--noise-cache", default=None, metavar="DIR",
                        help="keep the tiered mode's measured noise band in DIR and reuse it while the key, "
                             "graph structure, input and rollout count match (skips the noise rollouts)")
@@ -603,7 +616,7 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("--fail-on", action="append", default=None,
                        help="gate rule(s), comma-separable and repeatable: crash, recursion_limit, diverge, "
                             "intermittent, finding, finding:<type>, baseline_finding, guideline, judge, "
-                            "max_crash_rate=<0..1>, max_diverge_rate=<0..1>, max_tokens=<N>")
+                            "max_crash_rate=<0..1>, max_diverge_rate=<0..1>, max_tokens=<N>, max_cost=<USD>")
     run_p.add_argument("--against", default=None, metavar="PREVIOUS.json",
                        help="earlier result for the new_finding / new_crash / new_event_crash / regression rules")
     run_p.add_argument("--summary", default=None, metavar="PATH",

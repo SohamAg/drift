@@ -34,6 +34,14 @@ are rates over N rollouts, not verdicts.
   together (`200_000` is accepted; commas separate rules, so `1,000` is
   not). With no usage recorded the rule is skipped with a note. The
   `regression` rule now also fails on the baseline token growth above.
+- **Cost from a price table you supply**: `drift run --price-table
+  prices.yml` (model → `{input, output}` USD per million tokens; keys
+  ending in `*` match dated names like `gpt-4o-mini-2024-07-18` by
+  prefix) adds `cost` and `baseline_cost` to the result and the Markdown
+  summary, and gate rule `max_cost=<USD>` fails above a budget. drift
+  ships no prices. A model the table does not price is named and left
+  out, never guessed; tokens without a model name are counted apart.
+  `examples/ci/prices.example.yml` shows the format.
 - The CI Markdown summary has a **Tokens** line (total, model calls,
   the baseline and its tokens per agent), and the HTML report a "tokens
   used" stat, when the run recorded usage.

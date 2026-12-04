@@ -56,6 +56,7 @@ or render a self-contained HTML evidence report with
 | `judge` | any LLM-judge finding |
 | `max_crash_rate=0.2` | crashed ÷ perturbations above the fraction |
 | `max_diverge_rate=0.5` | diverged ÷ perturbations above the fraction |
+| `max_cost=0.50` | the run cost more than this many USD. Needs `--price-table`; skipped with a note otherwise, and a model the table does not price is noted and left out |
 | `max_tokens=200000` | the run's model calls used more tokens than this, baseline and every perturbation rollout together. Skipped with a note when no run recorded token usage |
 | `new_finding`, `new_crash`, `new_event_crash`, `regression` | compared with an earlier result — see [`--against`](#fail-on-what-got-worse---against) |
 

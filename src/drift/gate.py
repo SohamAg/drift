@@ -19,6 +19,9 @@ express is a gate nobody will trust at 2am:
     judge                 any LLM-judge finding
     max_crash_rate=<0..1> crashed / perturbations above this fraction
     max_diverge_rate=<0..1>
+    max_cost=<USD>        the run cost more than USD; needs `drift run --price-table`.
+                          Skipped with a note when the result has no cost; a
+                          model the table did not price is noted, its cost left out
     max_tokens=<N>        the run's model calls used more than N tokens in total
                           (baseline + every perturbation rollout). Needs a graph
                           whose model messages carry usage; with none recorded
@@ -86,6 +89,8 @@ AGAINST_RULES = ("new_finding", "new_crash", "new_event_crash", "regression")
 RATE_RULES = ("max_crash_rate", "max_diverge_rate")
 #: Rules that take a whole number: `max_tokens=<N>`.
 COUNT_RULES = ("max_tokens",)
+#: Rules that take a non-negative amount: `max_cost=<USD>`.
+AMOUNT_RULES = ("max_cost",)
 
 
 @dataclass
@@ -158,6 +163,15 @@ def _validate_rule(tok: str) -> None:
             if not 0.0 <= v <= 1.0:
                 raise ValueError(f"{tok!r}: rate must be between 0 and 1")
             return
+    for amount in AMOUNT_RULES:
+        if tok.startswith(amount + "="):
+            try:
+                v = float(tok.split("=", 1)[1].lstrip("$"))
+            except ValueError:
+                raise ValueError(f"{tok!r}: expected an amount in USD after '='") from None
+            if v < 0:
+                raise ValueError(f"{tok!r}: amount cannot be negative")
+            return
     for count in COUNT_RULES:
         if tok.startswith(count + "="):
             raw = tok.split("=", 1)[1].replace("_", "")
@@ -166,7 +180,8 @@ def _validate_rule(tok: str) -> None:
             return
     raise ValueError(
         f"unknown gate rule {tok!r}; valid: {', '.join(SIMPLE_RULES + AGAINST_RULES)}, finding:<type>, "
-        f"{', '.join(r + '=<0..1>' for r in RATE_RULES)}, {', '.join(r + '=<N>' for r in COUNT_RULES)}"
+        f"{', '.join(r + '=<0..1>' for r in RATE_RULES)}, {', '.join(r + '=<N>' for r in COUNT_RULES)}, "
+        f"{', '.join(r + '=<USD>' for r in AMOUNT_RULES)}"
     )
 
 
@@ -223,6 +238,7 @@ def evaluate(shaped: dict[str, Any], rules: list[str], previous: dict[str, Any] 
         ))
 
     skipped_tokens = False
+    cost_notes: list[str] = []
 
     def names(pred) -> list[str]:
         return [str(p.get("event_name", "?")) for p in perts if pred(p)]
@@ -305,7 +321,20 @@ def evaluate(shaped: dict[str, Any], rules: list[str], previous: dict[str, Any] 
                 skipped_tokens = True
             elif used > limit:
                 violations.append(Violation(rule, f"the run used {used:,} tokens > {limit:,}"))
-    notes: list[str] = []
+        elif rule.startswith("max_cost="):
+            limit = float(rule.split("=", 1)[1].lstrip("$"))
+            cost = shaped.get("cost")
+            if not isinstance(cost, dict):
+                cost_notes.append("max_cost skipped — the result has no cost; run with --price-table")
+            else:
+                if cost.get("unpriced_models"):
+                    cost_notes.append(f"cost leaves out {', '.join(cost['unpriced_models'])} "
+                                      "(not in the price table), so it is a floor")
+                if cost.get("unattributed_tokens"):
+                    cost_notes.append(f"{cost['unattributed_tokens']:,} tokens had no model name and are not costed")
+                if float(cost.get("usd") or 0) > limit:
+                    violations.append(Violation(rule, f"the run cost ${float(cost['usd']):.4f} > ${limit:.4f}"))
+    notes: list[str] = list(cost_notes)
     if skipped_tokens:
         notes.append("max_tokens skipped — no run recorded token usage (an invoke-only graph, "
                      "or a model integration that does not report usage_metadata)")
@@ -371,4 +400,4 @@ def _against_violations(shaped: dict, previous: dict, rules: list[str]) -> list[
     return out
 
 
-__all__ = ["AGAINST_RULES", "COUNT_RULES", "PRESETS", "GateReport", "Violation", "evaluate", "parse_rules"]
+__all__ = ["AGAINST_RULES", "AMOUNT_RULES", "COUNT_RULES", "PRESETS", "GateReport", "Violation", "evaluate", "parse_rules"]

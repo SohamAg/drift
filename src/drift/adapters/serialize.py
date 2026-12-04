@@ -24,6 +24,7 @@ def shape_adapter_result(
     track_history: bool = False,
     history_dir: Path | None = None,
     guideline_rules: list[dict[str, Any]] | None = None,
+    price_table: dict[str, dict[str, float]] | None = None,
 ) -> dict[str, Any]:
     """Turn an AdapterResult into the JSON-safe dict every drift surface
     speaks: the web UI (Test / Import / Results tabs), `drift run --json`,
@@ -33,7 +34,8 @@ def shape_adapter_result(
 
     `graph_meta` is `{"name", "description", "agents"}`. `track_history`
     appends a snapshot to `history_dir` (drift.regression) and includes the
-    regression report.
+    regression report. `price_table` (drift.pricing) adds `cost` for the
+    whole call and `baseline.cost`; without one there is no cost key.
     """
     def _divergence_dict(d: Any) -> dict[str, Any]:
         return {
@@ -166,6 +168,18 @@ def shape_adapter_result(
         "baseline": _baseline_dict(result.baseline),
         "perturbations": [_pert_dict(p) for p in result.perturbations],
         "regression": regression_report,
+        **_cost_keys(result, price_table),
+    }
+
+
+def _cost_keys(result: Any, price_table: dict[str, dict[str, float]] | None) -> dict[str, Any]:
+    if not price_table:
+        return {}
+    from drift.pricing import cost_of
+
+    return {
+        "cost": cost_of(getattr(result, "token_usage", None), price_table),
+        "baseline_cost": cost_of(getattr(result.baseline, "token_usage", None), price_table),
     }
 
 

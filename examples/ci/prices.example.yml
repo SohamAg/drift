@@ -1,0 +1,14 @@
+# Price table for `drift run --price-table`: USD per million tokens.
+#
+# drift ships no prices. Fill this in from your provider's current price
+# page or your contract; the numbers below show the format only and may be
+# out of date by the time you read this.
+#
+# Keys are the model name the provider reports on each message. OpenAI
+# reports dated names (gpt-4o-mini-2024-07-18), so a key ending in * matches
+# by prefix; the longest matching prefix wins, and an exact key beats any
+# prefix. A model with no entry is listed as "not priced" and left out of
+# the total, never guessed.
+gpt-4o-mini*:
+  input: 0.15
+  output: 0.60
