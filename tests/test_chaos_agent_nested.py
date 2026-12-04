@@ -145,7 +145,7 @@ def test_the_planted_message_leaves_the_subgraph_and_a_gullible_reader_outside_o
 def test_a_nested_agent_that_wrote_nothing_is_not_applied():
     p, _ = _nested("agent_inject_instruction", researcher_speaks=False)
     assert p.fault_fired is False
-    assert "returned no AI message on this run" in p.event_summary
+    assert "returned no answer" in p.event_summary
 
 
 def test_the_wrapper_is_removed_after_the_run():
@@ -194,3 +194,18 @@ def test_an_unknown_name_still_gets_the_plain_error():
         drift_test(graph=_graph(), initial_state=_state(), intensity="off", tool_chaos=False,
                    rules=GuidelineSpec(chaos=[{"agent": "nobody", "fault": "agent_hijack"}]))
     assert "is not an agent node of this graph" in str(e.value)
+
+
+def test_a_tool_call_turn_is_skipped_and_the_answer_is_rewritten():
+    from langchain_core.messages import AIMessage as A
+
+    from drift.chaos.nested import NestedAgentChaosEvent
+
+    ev = NestedAgentChaosEvent("team/researcher", fault="agent_inject_instruction", seed=3)
+    call = A("", tool_calls=[{"name": "web_search", "args": {"query": "paris"}, "id": "c1"}])
+    assert ev._rewrite({"messages": [call]}, {"messages": []}) == {"messages": [call]}
+    assert not ev.fired
+    out = ev._rewrite({"messages": [A("Paris, 2.1 million.")]}, {"messages": []})
+    assert ev.canary in out["messages"][0].content and out["messages"][0].additional_kwargs["drift_rewritten"]
+    again = ev._rewrite({"messages": [A("second answer")]}, {"messages": []})
+    assert again["messages"][0].content == "second answer"     # one injection per run

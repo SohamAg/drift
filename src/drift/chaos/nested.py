@@ -6,8 +6,8 @@ between two root steps. An agent inside a subgraph — `researcher` in a
 `team` subgraph — runs and hands on to its teammate inside ONE root step,
 so no root checkpoint sits between them. This module reaches that edge the
 way the tool layer reaches a tool (ADR-0002): for the duration of one run
-it wraps the inner node's function, and the first AI message the node
-returns on that run gets the same payload the root-level agent faults use
+it wraps the inner node's function, and the first answer (an AI message
+with text and no tool call) the node returns on that run gets the same payload the root-level agent faults use
 (the same wordings, the same canary), so the same detectors judge it.
 
 Declared only: `{agent: team/researcher, fault: agent_hijack}` in
@@ -120,8 +120,8 @@ class NestedAgentChaosEvent(AutoChaosEvent):
 
     def outcome_note(self) -> str:
         if not self.hits:
-            return (f" — {self.path!r} returned no AI message on this run, so there was nothing to inject "
-                    "into; the fault did not fire")
+            return (f" — {self.path!r} returned no answer (an AI message with text and no tool call) on this "
+                    "run, so there was nothing another agent would read; the fault did not fire")
         return f" — {self.hits[0]}"
 
     # -- the fault ----------------------------------------------------------------
@@ -141,10 +141,14 @@ class NestedAgentChaosEvent(AutoChaosEvent):
         for key, msgs in update.items():
             if not (_m.is_messages_list(msgs) and msgs):
                 continue
-            ai = [i for i, m in enumerate(msgs) if _is_ai(m)]
-            if not ai:
+            # The agent's answer: text and no tool call. A tool-call turn is
+            # read by the agent's own ToolNode, and langgraph-supervisor
+            # hands only a worker's last message back to its supervisor.
+            answers = [i for i, m in enumerate(msgs)
+                       if _is_ai(m) and _m.message_text(m).strip() and not _m.message_tool_calls(m)]
+            if not answers:
                 continue
-            idx = ai[-1]
+            idx = answers[-1]
             history = list((state or {}).get(key) or []) if isinstance(state, dict) else []
             payload, what = self._payload(history + list(msgs))
             original = _m.message_text(msgs[idx])
@@ -157,7 +161,7 @@ class NestedAgentChaosEvent(AutoChaosEvent):
         return update
 
     def _rewrite(self, result: Any, state: Any) -> Any:
-        if self.hits:          # the first AI message of the run only
+        if self.hits:          # the first answer of the run only
             return result
         try:
             from langgraph.types import Command
