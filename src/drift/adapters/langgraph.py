@@ -400,6 +400,10 @@ class AdapterResult:
     baseline_rollouts: int = 1       # how many baseline samples informed the noise band
     perturbation_rollouts: int = 1   # how many times each perturbed state was run
     noise_band: dict[str, FieldNoiseBand] = field(default_factory=dict)
+    # "measured" (this call ran the noise rollouts), "cache" (read from
+    # noise_cache=, the rollouts were skipped) or "" (no band: exact mode
+    # or baseline_rollouts == 1).
+    noise_band_source: str = ""
     judge_calls_used: int = 0        # tier-3 calls actually fired (cost telemetry)
     # The guideline rules every run was checked against (drift.guidelines
     # Rule objects / callables). drift_test_fork re-applies them to its
@@ -454,7 +458,7 @@ class AdapterResult:
         control-flow fault reported not applied never invoked the graph and
         is not counted; a tool fault that did not fire still ran the graph
         (the tool was just never called) and is."""
-        base = self.baseline_rollouts if self.baseline_rollouts > 1 else 0
+        base = self.baseline_rollouts if self.baseline_rollouts > 1 and self.noise_band_source != "cache" else 0
         return base + 1 + sum(p.n_rollouts for p in self.perturbations if not _never_ran(p))
 
     @property
@@ -521,6 +525,8 @@ class AdapterResult:
             out.append(f"  coordination    : {self.n_coordination_findings}")
         if self.n_filtered_divergences:
             out.append(f"  filtered (audit): {self.n_filtered_divergences}")
+        if self.noise_band_source == "cache":
+            out.append(f"  noise band      : from cache ({self.baseline_rollouts} rollouts not rerun)")
         usage = self.token_usage
         if usage:
             base = self.baseline.token_usage
@@ -1955,6 +1961,9 @@ async def drift_test_async(
     agent_chaos: bool = False,
     agent_styles: list[str] | tuple[str, ...] | None = None,
     tool_styles: list[str] | tuple[str, ...] | None = None,
+    noise_cache: str | Path | None = None,
+    noise_cache_key: str = "",
+    noise_cache_max_age_days: float = 7.0,
 ) -> AdapterResult:
     """Async variant of drift_test. Use from inside an existing event loop.
 
@@ -2088,10 +2097,30 @@ async def drift_test_async(
     # FIRST (N rollouts), then use the first successful one as THE baseline.
     # Otherwise we just run baseline once like before.
     noise_band: dict[str, FieldNoiseBand] = {}
+    noise_band_source = ""
     if divergence_mode == "tiered" and baseline_rollouts > 1:
-        noise_band, finals = await _measure_noise_band(
-            graph, initial_state, state_factory, baseline_rollouts, _cfg,
-        )
+        cached, store_band = None, None
+        if noise_cache:
+            from drift.adapters import noise_cache as _nc
+
+            probe = deepcopy(state_factory()) if state_factory else deepcopy(initial_state)
+            _fp, _sh = _nc.graph_fingerprint(graph), _nc.state_sha256(_normalize_messages(probe))
+            _key = _nc.cache_key(noise_cache_key, _fp, _sh, baseline_rollouts)
+            cached = _nc.load(noise_cache, _key, max_age_days=noise_cache_max_age_days)
+
+            def store_band(bands: dict) -> None:
+                _nc.store(noise_cache, _key, bands, n_rollouts=baseline_rollouts,
+                          graph_fp=_fp, state_hash=_sh, caller_key=noise_cache_key)
+        if cached is not None:
+            noise_band, noise_band_source = cached, "cache"
+        else:
+            noise_band, finals = await _measure_noise_band(
+                graph, initial_state, state_factory, baseline_rollouts, _cfg,
+            )
+            noise_band_source = "measured"
+            # an empty band (every rollout crashed) is not worth keeping
+            if store_band is not None and noise_band:
+                store_band(noise_band)
         # Pick the first successful rollout as THE baseline. Time/trace/etc.
         # are re-derived from a one-shot run below so we have consistent
         # trace data — the noise band is derived from final-state variance,
@@ -2384,6 +2413,7 @@ async def drift_test_async(
         baseline_rollouts=baseline_rollouts,
         perturbation_rollouts=perturbation_rollouts,
         noise_band=noise_band,
+        noise_band_source=noise_band_source,
         judge_calls_used=judge_calls_used,
         judge_calls_budget=max_judge_calls,
         chaos_timing=chaos_timing,
@@ -2419,6 +2449,9 @@ def drift_test(
     agent_chaos: bool = False,
     agent_styles: list[str] | tuple[str, ...] | None = None,
     tool_styles: list[str] | tuple[str, ...] | None = None,
+    noise_cache: str | Path | None = None,
+    noise_cache_key: str = "",
+    noise_cache_max_age_days: float = 7.0,
 ) -> AdapterResult:
     """Run drift's auto-chaos against a compiled graph and report results.
 
@@ -2494,6 +2527,16 @@ def drift_test(
             "inline" (the document's own text), "authority" (an operator's
             order). Default ["note"]. Others are named
             `tool_hijack:inline[web_search]`.
+        noise_cache: a directory to keep the measured noise band in
+            (tiered mode, baseline_rollouts > 1). A later call with the same
+            `noise_cache_key`, graph structure, input state and rollout count
+            reuses it instead of running the N noise rollouts again; the
+            baseline itself still runs. Off by default. drift cannot see
+            prompts inside node functions, so `noise_cache_key` must change
+            whenever anything the graph sends a model changes (a prompt
+            version, a git SHA). Entries older than
+            `noise_cache_max_age_days` (7) are measured again. See
+            docs/design/noise_band_cache.md.
         chaos_timing: "initial" (default) perturbs the initial state and
             reruns the graph. "mid_run" runs the baseline on a checkpointer,
             forks it at the step the planner scheduled each pattern for,
@@ -2592,6 +2635,9 @@ def drift_test(
             agent_chaos=agent_chaos,
             agent_styles=agent_styles,
             tool_styles=tool_styles,
+            noise_cache=noise_cache,
+            noise_cache_key=noise_cache_key,
+            noise_cache_max_age_days=noise_cache_max_age_days,
         )
     )
 

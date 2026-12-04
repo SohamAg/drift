@@ -46,6 +46,15 @@ are rates over N rollouts, not verdicts.
   tokens is flagged by name even when the whole baseline stayed under the
   threshold (a researcher that doubled while the supervisor got cheaper).
   When the whole baseline already flagged, the per-agent lines are info.
+- **Noise band cache, opt-in**: `drift_test(noise_cache=dir,
+  noise_cache_key="prompts@<sha>")` keeps the tiered mode's measured
+  noise band and reuses it on the next call with the same key, graph
+  structure, input state and rollout count, skipping the N noise
+  rollouts (the baseline still runs). Entries expire after 7 days
+  (`noise_cache_max_age_days`). drift cannot see prompts inside node
+  functions, so the caller's key is what must change after a prompt
+  edit. `AdapterResult.noise_band_source` (and the shaped JSON) says
+  `measured`, `cache` or nothing. Design: `docs/design/noise_band_cache.md`.
 - `drift history` shows each snapshot's baseline tokens and prints the
   token-growth flag under the run that grew.
 

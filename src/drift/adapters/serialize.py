@@ -152,6 +152,7 @@ def shape_adapter_result(
         "judge_calls_used": result.judge_calls_used,
         "judge_calls_budget": result.judge_calls_budget,
         "noise_band": noise_band_dump,
+        "noise_band_source": getattr(result, "noise_band_source", ""),
         "patterns_total": result.patterns_total,
         "n_crashed": result.n_crashed,
         "n_diverged": result.n_diverged,
