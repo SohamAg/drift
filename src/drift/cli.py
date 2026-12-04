@@ -591,7 +591,7 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("--fail-on", action="append", default=None,
                        help="gate rule(s), comma-separable and repeatable: crash, recursion_limit, diverge, "
                             "intermittent, finding, finding:<type>, baseline_finding, guideline, judge, "
-                            "max_crash_rate=<0..1>, max_diverge_rate=<0..1>")
+                            "max_crash_rate=<0..1>, max_diverge_rate=<0..1>, max_tokens=<N>")
     run_p.add_argument("--against", default=None, metavar="PREVIOUS.json",
                        help="earlier result for the new_finding / new_crash / new_event_crash / regression rules")
     run_p.add_argument("--summary", default=None, metavar="PATH",

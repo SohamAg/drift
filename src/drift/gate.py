@@ -19,6 +19,10 @@ express is a gate nobody will trust at 2am:
     judge                 any LLM-judge finding
     max_crash_rate=<0..1> crashed / perturbations above this fraction
     max_diverge_rate=<0..1>
+    max_tokens=<N>        the run's model calls used more than N tokens in total
+                          (baseline + every perturbation rollout). Needs a graph
+                          whose model messages carry usage; with none recorded
+                          the rule is skipped with a note, never passed silently
 
 Against a previous result (`--against previous.json`, e.g. main's last run):
 
@@ -32,7 +36,8 @@ Against a previous result (`--against previous.json`, e.g. main's last run):
                           match them against
     regression            anything drift.regression.compare flags as a regression:
                           new finding types, crash rate up >5pp, divergence rate up
-                          >10pp, mean runtime up >50%, more intermittent outcomes
+                          >10pp, mean runtime up >50%, more intermittent outcomes,
+                          baseline tokens up >50% and at least 500
 
 With no previous result those three are skipped with a note, not failed:
 the first run on a branch has nothing to regress against.
@@ -79,6 +84,8 @@ SIMPLE_RULES = (
 #: Rules that compare against a previous result (evaluate(previous=...)).
 AGAINST_RULES = ("new_finding", "new_crash", "new_event_crash", "regression")
 RATE_RULES = ("max_crash_rate", "max_diverge_rate")
+#: Rules that take a whole number: `max_tokens=<N>`.
+COUNT_RULES = ("max_tokens",)
 
 
 @dataclass
@@ -151,10 +158,33 @@ def _validate_rule(tok: str) -> None:
             if not 0.0 <= v <= 1.0:
                 raise ValueError(f"{tok!r}: rate must be between 0 and 1")
             return
+    for count in COUNT_RULES:
+        if tok.startswith(count + "="):
+            raw = tok.split("=", 1)[1].replace("_", "")
+            if not raw.isdigit() or int(raw) <= 0:
+                raise ValueError(f"{tok!r}: expected a positive whole number after '='")
+            return
     raise ValueError(
         f"unknown gate rule {tok!r}; valid: {', '.join(SIMPLE_RULES + AGAINST_RULES)}, finding:<type>, "
-        f"{', '.join(r + '=<0..1>' for r in RATE_RULES)}"
+        f"{', '.join(r + '=<0..1>' for r in RATE_RULES)}, {', '.join(r + '=<N>' for r in COUNT_RULES)}"
     )
+
+
+def _run_tokens(shaped: dict[str, Any]) -> int | None:
+    """Total tokens of a shaped result: its `token_usage`, else summed from
+    the baseline and every rollout's trace. None when nothing recorded any."""
+    top = shaped.get("token_usage")
+    if isinstance(top, dict) and top.get("total_tokens") is not None:
+        return int(top["total_tokens"])
+    from drift.adapters.usage import add_usage, run_usage
+
+    total = run_usage((shaped.get("baseline") or {}).get("trace"))
+    for p in shaped.get("perturbations") or []:
+        if p.get("fault_fired") is False:
+            continue
+        for r in [p, *(p.get("rollouts") or [])]:
+            total = add_usage(total, run_usage(r.get("trace")))
+    return int(total["total_tokens"]) if total else None
 
 
 def _finding_types(findings: list[dict] | None) -> list[str]:
@@ -191,6 +221,8 @@ def evaluate(shaped: dict[str, Any], rules: list[str], previous: dict[str, Any] 
             f"{str(baseline.get('error') or '')[:120]}) — no comparison is possible",
             baseline=True,
         ))
+
+    skipped_tokens = False
 
     def names(pred) -> list[str]:
         return [str(p.get("event_name", "?")) for p in perts if pred(p)]
@@ -266,7 +298,17 @@ def evaluate(shaped: dict[str, Any], rules: list[str], previous: dict[str, Any] 
             rate = len(hit) / n if n else 0.0
             if rate > limit:
                 violations.append(Violation(rule, f"divergence rate {rate:.0%} > {limit:.0%}", hit))
+        elif rule.startswith("max_tokens="):
+            limit = int(rule.split("=", 1)[1].replace("_", ""))
+            used = _run_tokens(shaped)
+            if used is None:
+                skipped_tokens = True
+            elif used > limit:
+                violations.append(Violation(rule, f"the run used {used:,} tokens > {limit:,}"))
     notes: list[str] = []
+    if skipped_tokens:
+        notes.append("max_tokens skipped — no run recorded token usage (an invoke-only graph, "
+                     "or a model integration that does not report usage_metadata)")
     if not_applied and rules:
         notes.append(f"{not_applied} scheduled fault(s) could not be applied to this run (nowhere to land) "
                      f"and are left out of every count and rate; {n} were tested")
@@ -329,4 +371,4 @@ def _against_violations(shaped: dict, previous: dict, rules: list[str]) -> list[
     return out
 
 
-__all__ = ["AGAINST_RULES", "PRESETS", "GateReport", "Violation", "evaluate", "parse_rules"]
+__all__ = ["AGAINST_RULES", "COUNT_RULES", "PRESETS", "GateReport", "Violation", "evaluate", "parse_rules"]

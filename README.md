@@ -60,7 +60,7 @@ three times (`crashed 1/3`), and `drift gate drift-results.json --fail-on …`
 to decide from the artifact on a box without the graph or the API key.
 Exit code 1 on a violated rule. Rules: `crash`, `recursion_limit`,
 `diverge`, `intermittent`, `finding`, `finding:<type>`, `baseline_finding`,
-`guideline`, `judge`, `max_crash_rate=`, `max_diverge_rate=`, and — with
+`guideline`, `judge`, `max_crash_rate=`, `max_diverge_rate=`, `max_tokens=`, and — with
 `--against main-drift.json` — `new_finding`, `new_crash`, `new_event_crash`, `regression`, so a
 PR fails on what it made worse, not on what main already had. `--junit` and
 `--summary` write JUnit XML and Markdown; inside GitHub Actions the summary

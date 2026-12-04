@@ -25,6 +25,11 @@ are rates over N rollouts, not verdicts.
   that grows by more than 50% and at least 500 tokens since the last run
   is a regression ("baseline run used 3,000 tokens, up +200% from 1,000").
   Older snapshots without tokens are skipped, not compared against zero.
+- **Gate rule `max_tokens=<N>`**: fail when the run's model calls used
+  more than N tokens in total, baseline and every perturbation rollout
+  together (`200_000` is accepted; commas separate rules, so `1,000` is
+  not). With no usage recorded the rule is skipped with a note. The
+  `regression` rule now also fails on the baseline token growth above.
 
 ## Unreleased — 2026-11-28
 
